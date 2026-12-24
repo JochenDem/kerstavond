@@ -113,9 +113,9 @@ function start(kracht) {
   bewaar();
 }
 function toonGever(k) {
-  S.gever = k; S.fase = 'gever'; toonNoot(1046, .9); toonNoot(1318, 1.1, .15); bewaar();
+  S.gever = k; S.fase = 'gever'; gevT = T; setTimeout(() => { if (S.fase === 'gever') { sterren(W * .7 - 200, 420, 45); sterren(W * .7 + 200, 420, 45); } }, 350); toonNoot(1046, .9); toonNoot(1318, 1.1, .15); bewaar();
   // Is er maar één mogelijkheid, dan hoeft er geen tweede draai.
-  if (new Set(vanGever().map(g => g.voor.join())).size === 1) setTimeout(() => { if (S.fase === 'gever' && S.gever === k) start(.5); }, 3000);
+  if (new Set(vanGever().map(g => g.voor.join())).size === 1) setTimeout(() => { if (S.fase === 'gever' && S.gever === k) start(.5); }, 4000);
 }
 function draaiVoorWie(kracht) {
   const g = vanGever(); if (!g.length) { S.gever = null; S.fase = 'klaar'; return bewaar(); }
@@ -189,7 +189,7 @@ function toon() {
     h = `<h1>${groep().length ? DEEL[S.deel] : 'Wie viert er mee?'}</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met een of meer telefoons om het rad te bedienen. Code: <b>${S.code}</b></p></div><p>${groep().length ? `${groep().length} deelnemers, ${over(S.deel)} pakjes onder de boom. ${metTel()}` : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
   } else if (S.fase === 'gever') {
     const g = S.gever.split('+'), een = new Set(vanGever().map(g => g.voor.join())).size === 1;
-    h = `<h1>${esc(hoofd(geverNaam()))} ${g.length > 1 ? 'geven' : 'geeft'}!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>`;
+    h = `<h1>${esc(hoofd(geverNaam()))} ${g.length > 1 ? 'zijn' : 'is'} de Kerstman!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>`;
   } else if (S.fase === 'klaar') {
     h = !groep().length ? `<h1>${DELEN[S.deel]}</h1><p>Voeg eerst deelnemers toe op de telefoon.</p>`
       : `<h1>${wie} ${doe}</h1><p>${DELEN[S.deel]}, nog ${n} ${n === 1 ? 'pakje' : 'pakjes'} onder de boom.${tweeDraai() ? ' Eerste draai: wie geeft?' : ''}${S.spel === 'slee' ? ' Iedereen rijdt mee en krijgt daarna een pakje. ' + metTel() : ''}</p>`;
@@ -424,6 +424,22 @@ function tekenRace(dt) {
   }
 }
 
+/* de gevers: groot in beeld tot de tweede draai begint */
+let gevT = 0;
+function tekenGevers(cx) {
+  const ids = S.gever.split('+'), n = ids.length;
+  const plek = n === 1 ? [[0, 530, 760]] : n === 2 ? [[-235, 540, 540], [235, 540, 540]] : n === 3 ? [[0, 290, 470], [-245, 730, 470], [245, 730, 470]] : ids.map((_, i) => [(i - (n - 1) / 2) * 900 / n, 540, 860 / n]);
+  const g = x.createRadialGradient(cx, 540, 80, cx, 540, 620); g.addColorStop(0, 'rgb(255 211 107/.55)'); g.addColorStop(1, 'rgb(255 211 107/0)'); x.fillStyle = g; x.fillRect(cx - 620, 0, 1240, H);
+  ids.forEach((id, i) => {
+    const f = klem((T - gevT - i * .18) / .6, 0, 1); if (!f) return;
+    const e = 1 - (1 - f) ** 3 * Math.cos(f * 7), [dx, y, h] = plek[i], G = groot[id], z = h * e;
+    x.save(); x.translate(cx + dx, y + Math.sin(T * 1.6 + i) * 6); x.rotate(Math.sin(T * 1.1 + i * 2) * .025);
+    if (G) { const w = z * G.width / G.height; x.drawImage(G, -w / 2, -z / 2, w, z); }
+    else { gezicht(id, 0, z * .06, z * .4, '#ffd36b', 12); if (!metMuts(id)) muts(0, z * .06 - z * .11, z * .32); }
+    x.restore();
+  });
+}
+
 /* winnaar */
 function tekenWinnaar(cx) {
   const t = T - winT, f = klem((t - .35) / .8, 0, 1), e = 1 - (1 - f) ** 3 * Math.cos(f * 7), y = 850, b = 230;
@@ -453,6 +469,7 @@ function frame(ms) {
   else if (S.fase === 'winnaar' && sp(S.winnaar)) tekenWinnaar(cx);
   else if (S.fase === 'lobby') tekenBoom(cx, (groep().length ? groep() : S.spelers).map(p => p.id));
   else if (S.fase === 'finale') { tekenBoom(cx, S.spelers.map(p => p.id)); if (rnd(1) < dt * .5) sterren(W * rnd(1), 100 + rnd(300), 30); }
+  else if (S.fase === 'gever' && S.gever) tekenGevers(cx);
   else if (S.spel === 'slee') tekenRace(dt);
   else if (S.spel === 'rad') tekenRad(cx, 545, S.fase === 'bezig' ? rad.vak : S.fase === 'gever' ? voorVakken() : tweeDraai() ? geverVakken() : radVakken(pot()));
   else tekenBoom(cx, boom ? boom.ids : pot().map(p => p.id), boom ? boom.rij[boom.i] : null);

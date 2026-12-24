@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,viewport-fit=cover">
-<title>Kerstavond, telefoon</title><meta name="theme-color" content="#3a0f1d"><link rel="stylesheet" href="stijl.css?v=12">
+<title>Kerstavond, telefoon</title><meta name="theme-color" content="#3a0f1d"><link rel="stylesheet" href="stijl.css?v=13">
 <style>
 body{min-height:100dvh;padding:calc(18px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));max-width:560px;margin:auto;touch-action:manipulation}
 h1{font-size:36px;overflow-wrap:anywhere}h2{font-size:25px}
@@ -19,6 +19,7 @@ label{display:grid;gap:6px;font-weight:600}
 .p{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:#4b1525;border-radius:16px;padding:9px 14px 9px 9px;min-height:64px}
 .p i{width:46px;height:46px;border-radius:50%;background:var(--den) center/cover;display:grid;place-items:center;font:400 24px Titel,serif;flex:none}
 .p span{flex:1;font-weight:700;font-size:18px;overflow:hidden;text-overflow:ellipsis}.p small{font-size:14px;font-weight:500;flex:none}
+#volgende{border:0;width:100%;min-height:min(34dvh,260px);border-radius:32px;background:var(--licht);color:var(--diep);font:400 34px/1.15 Titel,serif;padding:20px;touch-action:manipulation}
 #pad{border:0;width:100%;height:min(56dvh,460px);border-radius:32px;background:var(--den);position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:400 34px/1.15 Titel,serif;padding:20px}
 #pad i{position:absolute;inset:auto 0 0;height:0;background:var(--gloed)}#pad span{position:relative}
 #uitsnede canvas{width:min(100%,320px);aspect-ratio:1;border-radius:50%;margin:auto;display:block;touch-action:none;background:var(--diep)}
@@ -53,9 +54,9 @@ input[type=range]{width:100%;height:44px;accent-color:var(--licht)}
   <button id="pad" hidden><i></i><span>Houd ingedrukt en laat los</span></button>
   <button class="k" id="schud" hidden>Liever schudden met je telefoon</button>
   <button class="k g" id="verder" hidden></button>
-  <button class="k g" id="volgende" hidden>Volgende pakje</button>
+  <button id="volgende" hidden>Terug naar het rad</button>
   <button class="k n" id="terug" hidden>Deze beurt telt niet, ongedaan maken</button>
 </section>
 
 <button class="k n" id="inst" hidden style="margin-top:28px"></button>
-<script src="supabase.js"></script><script src="kern.js?v=12"></script><script src="telefoon.js?v=12"></script></body></html>
+<script src="supabase.js"></script><script src="kern.js?v=13"></script><script src="telefoon.js?v=13"></script></body></html>

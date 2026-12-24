@@ -37,7 +37,7 @@ function teken() {
   let k = '', u = '';
   if (f === 'lobby') { k = 'Klaar om te beginnen?'; u = 'Deze gsm bedient het rad op het grote scherm.'; }
   else if (f === 'klaar') { k = S.pot.length ? 'Wie geeft?' : 'Nog geen pakjes'; u = S.starter ? naam(S.starter) + ' mag draaien.' : 'Eerste draai.'; }
-  else if (f === 'gever') { k = 'Voor wie?'; u = `${S.geverNaam} ${S.gever.includes('+') ? 'geven' : 'geeft'} een pakje. Tweede draai.`; }
+  else if (f === 'gever') { k = 'Voor wie?'; u = `${S.geverNaam} ${S.gever.includes('+') ? 'zijn' : 'is'} de Kerstman! Tweede draai.`; }
   else if (f === 'winnaar') { const v = S.gift?.voor || [S.winnaar]; k = v.map(naam).join(' en ') + '!'; u = [S.gift?.van && `${v.length > 1 ? 'Samen een' : 'Een'} pakje van ${S.gift.van}.`, S.kaart].filter(Boolean).join(' '); if (teken.w !== S.winnaar) navigator.vibrate?.([100, 60, 100, 60, 300]); }
   else if (f === 'finale') { k = 'Alle pakjes uitgedeeld'; u = naarAnder ? '' : 'Vrolijk kerstfeest!'; }
   else { k = 'Het rad draait'; u = 'Kijk naar het grote scherm.'; }
@@ -45,7 +45,7 @@ function teken() {
   $('kop').textContent = k; $('uitleg').textContent = u;
   toon('pad', draai); toon('schud', draai && 'DeviceMotionEvent' in window && !schudt);
   toon('verder', f === 'lobby' || naarAnder); $('verder').textContent = 'Start ' + DN[naarAnder ? ander : S.deel]; $('verder').dataset.v = naarAnder ? ander : S.deel;
-  toon('volgende', f === 'winnaar'); toon('terug', f === 'winnaar');
+  toon('volgende', f === 'winnaar'); $('volgende').textContent = S.over[S.deel] ? 'Terug naar het rad' : 'Dat was het laatste pakje!'; toon('terug', f === 'winnaar');
 }
 
 /* bediening */
