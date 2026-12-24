@@ -6,7 +6,7 @@ const klem = (v, a, b) => Math.max(a, Math.min(b, v));
 /* ---------- toestand: dit scherm is de baas ---------- */
 const nieuw = () => ({
   code: Array.from({ length: 5 }, () => kies([...'ABCDEFGHJKMNPQRSTUVWXYZ23456789'])).join(''),
-  fase: 'lobby', deel: 'kind', spel: 'boom', opdrachten: true, spelers: [], starter: null, winnaar: null, kaart: null, lijst: [], gift: null
+  fase: 'lobby', deel: 'kind', spel: 'boom', opdrachten: true, spelers: [], starter: null, winnaar: null, kaart: null, lijst: [], gift: null, gever: null
 });
 let S, fotos = {};
 try { S = JSON.parse(localStorage.kerst); fotos = JSON.parse(localStorage.kerstFotos || '{}'); } catch {}
@@ -25,6 +25,12 @@ const rest = p => open(p).length + p.pakjes - p.los;
 const rijtje = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' en ' + a.at(-1);
 // Eerlijk: eerst iedereen één pakje, dan pas een tweede ronde.
 const pot = () => { const g = groep().filter(p => rest(p) > 0), m = Math.min(...g.map(p => p.gekregen)); return g.filter(p => p.gekregen === m); };
+// Volwassenen op het rad: draai 1 kiest de schenker, draai 2 voor wie het is.
+const sleutel = g => g.gevers.join('+');
+const vrijeVolw = () => S.lijst.filter(g => !g.weg && sp(g.voor[0])?.groep === 'volw');
+const tweeDraai = () => S.deel === 'volw' && S.spel === 'rad' && vrijeVolw().length > 0;
+const vanGever = () => vrijeVolw().filter(g => sleutel(g) === S.gever);
+const namen = ids => rijtje(ids.map(i => sp(i)?.naam || ''));
 const over = d => S.lijst.filter(g => !g.weg && sp(g.voor[0])?.groep === d).length + S.spelers.filter(p => p.groep === d).reduce((s, p) => s + Math.max(0, p.pakjes - p.los), 0);
 
 const KAARTEN = {
@@ -61,8 +67,8 @@ function ontvang(m) {
     }
     case 'foto': if (!/^data:image\/jpeg;base64,/.test(m.data)) return; fotos[m.id] = m.data; laadFoto(m.id); break;
     case 'wis': if (!vrij) return; S.spelers = S.spelers.filter(p => p.id !== m.id); S.lijst.forEach(g => g.voor = g.voor.filter(i => i !== m.id)); S.lijst = S.lijst.filter(g => g.voor.length); delete fotos[m.id]; delete beeld[m.id]; if (S.starter === m.id) S.starter = null; if (S.winnaar === m.id) { S.winnaar = null; S.fase = 'klaar'; } break;
-    case 'deel': if (!vrij) return; S.deel = m.v; S.starter = null; S.fase = over(m.v) ? 'klaar' : 'finale'; break;
-    case 'spel': if (!vrij) return; S.spel = m.v; if (S.fase !== 'winnaar') S.fase = over(S.deel) ? 'klaar' : 'finale'; break;
+    case 'deel': if (!vrij) return; if (S.deel !== m.v) S.spel = m.v === 'volw' ? 'rad' : 'boom'; S.deel = m.v; S.gever = null; S.starter = null; S.fase = over(m.v) ? 'klaar' : 'finale'; break;
+    case 'spel': if (!vrij) return; S.spel = m.v; S.gever = null; if (S.fase !== 'winnaar') S.fase = over(S.deel) ? 'klaar' : 'finale'; break;
     case 'opdrachten': S.opdrachten = !!m.v; break;
     case 'lobby': if (!vrij) return; S.fase = 'lobby'; break;
     case 'speel': if (!vrij) return; S.fase = over(S.deel) ? 'klaar' : 'finale'; break;
@@ -77,17 +83,33 @@ function ontvang(m) {
 }
 function volgende() { if (S.fase !== 'winnaar') return; S.starter = S.winnaar; S.winnaar = null; S.fase = over(S.deel) ? 'klaar' : 'finale'; if (S.fase === 'finale') feest(); bewaar(); }
 function start(kracht) {
+  if (S.fase === 'gever') return draaiVoorWie(klem(+kracht || .5, 0, 1));
   if (S.fase !== 'klaar') return;
+  if (tweeDraai()) {
+    const v = geverVakken(); kracht = klem(+kracht || .5, 0, 1); S.gever = null;
+    if (new Set(v.map(i => i.k)).size === 1) return toonGever(v[0].k);
+    S.fase = 'bezig'; startRad(v, kracht, i => toonGever(i.k)); bewaar(); return;
+  }
   const p = pot(); if (!p.length) return;
   kracht = klem(+kracht || .5, 0, 1);
   if (p.length === 1) return wint(p[0].id);
   if (S.spel === 'slee') { S.fase = 'aftellen'; maakRace(p); let k = 3; const tik = () => { if (k) { $('tel').textContent = k--; toonNoot(523, .25); setTimeout(tik, 900); } else { $('tel').textContent = ''; toonNoot(1046, .5); S.fase = 'race'; bewaar(); } }; tik(); }
-  else { S.fase = 'bezig'; S.spel === 'boom' ? startBoom(p, kracht) : startRad(p, kracht); }
+  else { S.fase = 'bezig'; S.spel === 'boom' ? startBoom(p, kracht) : startRad(radVakken(p), kracht, i => wint(i.k)); }
   bewaar();
 }
-function wint(id) {
+function toonGever(k) {
+  S.gever = k; S.fase = 'gever'; toonNoot(1046, .9); toonNoot(1318, 1.1, .15); bewaar();
+  // Is er maar één mogelijkheid, dan hoeft er geen tweede draai.
+  if (new Set(vanGever().map(g => g.voor.join())).size === 1) setTimeout(() => { if (S.fase === 'gever' && S.gever === k) start(.5); }, 3000);
+}
+function draaiVoorWie(kracht) {
+  const g = vanGever(); if (!g.length) { S.gever = null; S.fase = 'klaar'; return bewaar(); }
+  const v = voorVakken(); if (new Set(v.map(i => i.k)).size === 1) return wint(g[0].voor[0], g[0]);
+  S.fase = 'bezig'; startRad(v, kracht, i => { const h = vanGever().find(g => g.voor.join('+') === i.k); wint(h.voor[0], h); }); bewaar();
+}
+function wint(id, gekozen) {
   race = null; boom = null;
-  const g = kies(open(sp(id)));
+  const g = gekozen || kies(open(sp(id))); S.gever = null;
   if (g) g.weg = true; else sp(id).los++;
   S.gift = g ? { id: g.id, van: g.van, gevers: g.gevers, voor: [...g.voor] } : { id: null, van: '', gevers: [], voor: [id] };
   S.gift.voor.forEach(i => sp(i).gekregen++); S.winnaar = id; S.fase = 'winnaar'; S.kaart = S.opdrachten ? trekKaart() : null; winT = T;
@@ -105,7 +127,7 @@ function laadLijst() {
     for (const [naam, groep] of L.s) { const p = zoek(naam); if (p) { p.naam = naam; p.groep = groep; p.pakjes = p.los; } else S.spelers.push({ id: 'l' + Math.random().toString(36).slice(2, 9), naam, groep, pakjes: 0, gekregen: 0, los: 0 }); }
     const weg = new Set(S.lijst.filter(g => g.weg).map(g => g.id));
     S.lijst = L.g.flatMap(([van, gevers, voor, n]) => Array.from({ length: n }, (_, i) => { const id = [gevers, voor, i].join('|'); return { id, van, gevers: gevers.map(n => zoek(n).id), voor: voor.map(n => zoek(n).id), weg: weg.has(id) }; }));
-    if (S.fase === 'finale') S.fase = 'klaar';
+    S.gever = null; if (S.fase === 'finale' || S.fase === 'gever') S.fase = 'klaar';
   } catch (e) { console.error('Lijst niet gelezen', e); }
   history.replaceState(0, '', location.pathname); bewaar();
 }
@@ -122,10 +144,13 @@ function toon() {
   if (S.fase === 'lobby') {
     const q = qrcode(0, 'M'); q.addData(url); q.make();
     h = `<h1>Wie viert er mee?</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met je telefoon en kies je naam. Code: <b>${S.code}</b></p></div><p>${S.spelers.length ? S.spelers.length + (S.spelers.length === 1 ? ' deelnemer hangt' : ' deelnemers hangen') + ' al in de boom.' : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
+  } else if (S.fase === 'gever') {
+    const g = S.gever.split('+'), een = new Set(vanGever().map(g => g.voor.join())).size === 1;
+    h = `<h1>${esc(namen(g))} ${g.length > 1 ? 'geven' : 'geeft'}!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>`;
   } else if (S.fase === 'klaar') {
     h = !groep().length ? `<h1>${DELEN[S.deel]}</h1><p>Voeg eerst deelnemers toe op de telefoon.</p>`
-      : `<h1>${wie} ${doe}</h1><p>${DELEN[S.deel]}, nog ${n} ${n === 1 ? 'pakje' : 'pakjes'} onder de boom.</p>`;
-  } else if (S.fase === 'bezig') h = `<h1>Wie wordt het?</h1>`;
+      : `<h1>${wie} ${doe}</h1><p>${DELEN[S.deel]}, nog ${n} ${n === 1 ? 'pakje' : 'pakjes'} onder de boom.${tweeDraai() ? ' Eerste draai: wie geeft?' : ''}</p>`;
+  } else if (S.fase === 'bezig') h = S.gever ? `<h1>Voor wie?</h1><p>Een pakje van ${esc(namen(S.gever.split('+')))}.</p>` : `<h1>${tweeDraai() ? 'Wie geeft?' : 'Wie wordt het?'}</h1>`;
   else if (S.fase === 'aftellen') h = `<h1>Op uw plaatsen</h1>`;
   else if (S.fase === 'race') h = `<h1>Tik, tik, tik!</h1>`;
   else if (S.fase === 'winnaar') { const wij = S.gift?.voor.length > 1, v = S.gift?.van; h = `<h1>${esc(rijtje((S.gift?.voor || [S.winnaar]).map(i => sp(i)?.naam || '')))}!</h1><p>${v ? `${wij ? 'Samen een' : 'Een'} pakje van ${esc(v)}.` : 'Het volgende pakje is voor jou.'}</p>${S.kaart ? `<p class="kaart">${esc(S.kaart)}</p>` : ''}`; }
@@ -235,18 +260,28 @@ function boomStap(cx, uit) {
 
 /* rad */
 let rad = { h: 0, vak: [] };
-const radVakken = p => { const v = []; if (p.length) while (v.length < 8 || v.length % p.length) v.push(p[v.length % p.length].id); return v; };
-function startRad(p, kracht) {
-  const vak = radVakken(p), w = kies(p).id, s = TAU / vak.length, idx = kies(vak.map((v, i) => v === w ? i : -1).filter(i => i >= 0));
-  const van = rad.h % TAU, doel = -(idx * s) + (rnd(.76) - .38) * s, draai = 5 + Math.round(kracht * 5);
-  rad = { vak, van, naar: doel + TAU * (draai + 1), h: van, t0: T, duur: 5 + kracht * 3, w, s };
+const vulAan = v => { const n = v.length; if (n) while (v.length < 8) v.push(...v.slice(0, n)); return v; };
+const vak = ids => ({ k: ids.join('+'), ids });
+const radVakken = p => vulAan(p.map(q => vak([q.id])));
+// Wie meer pakjes geeft, krijgt meer vakken: zo is het rad eerlijk en raakt alles gelijkmatig op.
+function geverVakken() {
+  const t = {}; vrijeVolw().forEach(g => t[sleutel(g)] = (t[sleutel(g)] || 0) + 1);
+  const rij = Object.entries(t).sort((a, b) => b[1] - a[1]).flatMap(([k, n]) => Array(Math.ceil(n / 3)).fill(k)), uit = [];
+  // Eerst de even plaatsen vullen, dan de oneven: dezelfde schenker staat zo niet naast zichzelf.
+  let pl = 0; for (const k of rij) { uit[pl] = vak(k.split('+')); pl += 2; if (pl >= rij.length && pl % 2 === 0) pl = 1; }
+  return vulAan(uit);
+}
+const voorVakken = () => vulAan([...new Set(vanGever().map(g => g.voor.join('+')))].map(k => vak(k.split('+'))));
+function startRad(v, kracht, klaar) {
+  const s = TAU / v.length, idx = Math.floor(rnd(v.length)), van = rad.h % TAU, doel = -(idx * s) + (rnd(.76) - .38) * s, draai = 5 + Math.round(kracht * 5);
+  rad = { vak: v, van, naar: doel + TAU * (draai + 1), h: van, t0: T, duur: 4.5 + kracht * 2.5, w: v[idx], klaar };
 }
 function tekenRad(cx, cy, vak) {
   const R = 405, s = TAU / Math.max(1, vak.length), bezig = S.fase === 'bezig' && rad.w;
   if (bezig) {
     const f = klem((T - rad.t0) / rad.duur, 0, 1), oud = Math.floor(rad.h / s + .5); rad.h = rad.van + (rad.naar - rad.van) * (1 - (1 - f) ** 3.4);
     if (Math.floor(rad.h / s + .5) !== oud) { rad.tik = T; toonNoot(880, .05, 0, .09, 'square'); }
-    if (f >= 1 && T > rad.t0 + rad.duur + .9) { const w = rad.w; rad.w = null; wint(w); return; }
+    if (f >= 1 && T > rad.t0 + rad.duur + .9) { const w = rad.w; rad.w = null; rad.klaar(w); return; }
   } else rad.h += .0012;
   x.fillStyle = '#5a2a22'; x.beginPath(); x.moveTo(cx - 60, cy); x.lineTo(cx - 190, 1010); x.lineTo(cx - 130, 1010); x.lineTo(cx, cy + 180); x.lineTo(cx + 130, 1010); x.lineTo(cx + 190, 1010); x.lineTo(cx + 60, cy); x.fill();
   x.fillStyle = '#1f5a42'; x.beginPath(); x.arc(cx, cy, R + 44, 0, TAU); x.fill();
@@ -254,10 +289,14 @@ function tekenRad(cx, cy, vak) {
   for (let i = 0; i < 20; i++) { const a = i * TAU / 20; x.fillStyle = (i + Math.floor(T * (bezig ? 8 : 1.5))) % 2 ? '#ffd36b' : '#c8283c'; x.beginPath(); x.arc(cx + Math.cos(a) * (R + 34), cy + Math.sin(a) * (R + 34), 11, 0, TAU); x.fill(); }
   x.save(); x.translate(cx, cy); x.rotate(rad.h);
   const vk = ['#b3263a', '#fff3e8', '#26684b', '#e9b949'], r = Math.min(74, s * R * .3);
-  vak.forEach((id, i) => {
+  vak.forEach(({ ids }, i) => {
     x.save(); x.rotate(i * s); let k = vk[i % 4]; if (i === vak.length - 1 && k === vk[0]) k = vk[2];
     x.fillStyle = k; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, R, -TAU / 4 - s / 2, -TAU / 4 + s / 2); x.fill();
-    gezicht(id, 0, -R + r + 26, r); x.fillStyle = k === '#fff3e8' || k === '#e9b949' ? '#28070f' : '#fff3e8'; x.font = `700 ${Math.min(30, r * .46)}px Tekst,sans-serif`; x.textAlign = 'center'; x.fillText(sp(id)?.naam || '', 0, -R + r * 2 + 62, (R - r * 2 - 62) * s * .85); x.restore();
+const m = ids.length, q = m === 1 ? r : m === 2 ? r * .62 : r * .54;
+    ids.forEach((id, j) => gezicht(id, m === 1 ? 0 : m === 2 ? (j - .5) * q * 2.1 : (j - 1) * q * 1.15, -R + r + 26 + (m === 3 ? (j === 1 ? q * .85 : -q * .7) : 0), q, '#fff3e8', m === 1 ? 5 : 3));
+    x.fillStyle = k === '#fff3e8' || k === '#e9b949' ? '#28070f' : '#fff3e8'; x.textAlign = 'center';
+    const px = m === 1 ? Math.min(30, r * .46) : 25; x.font = `700 ${px}px Tekst,sans-serif`;
+    ids.forEach((id, j) => { const y = -R + r * 2 + 58 + j * px * 1.12; x.fillText(sp(id)?.naam || '', 0, y, -y * s * .88); }); x.restore();
   });
   x.restore();
   x.fillStyle = '#c8283c'; x.beginPath(); x.arc(cx, cy, 62, 0, TAU); x.fill(); ster(cx, cy, 44, T * .3, '#ffd36b');
@@ -332,7 +371,7 @@ function frame(ms) {
   else if (S.fase === 'lobby') tekenBoom(cx, S.spelers.map(p => p.id));
   else if (S.fase === 'finale') { tekenBoom(cx, S.spelers.map(p => p.id)); if (rnd(1) < dt * .5) sterren(W * rnd(1), 100 + rnd(300), 30); }
   else if (S.spel === 'slee') tekenRace(dt);
-  else if (S.spel === 'rad') tekenRad(cx, 545, S.fase === 'bezig' ? rad.vak : radVakken(pot()));
+  else if (S.spel === 'rad') tekenRad(cx, 545, S.fase === 'bezig' ? rad.vak : S.fase === 'gever' ? voorVakken() : tweeDraai() ? geverVakken() : radVakken(pot()));
   else tekenBoom(cx, boom ? boom.ids : pot().map(p => p.id), boom ? boom.rij[boom.i] : null);
   x.fillStyle = '#fffaf5'; for (const v of vlok) { v.y += v.v * dt; if (v.y > H) { v.y = -10; v.x = Math.random(); } x.globalAlpha = .75; x.beginPath(); x.arc(((v.x * W + Math.sin(T * .7 + v.f) * 24) % W + W) % W, v.y, v.r, 0, TAU); x.fill(); } x.globalAlpha = 1;
   deeltjes = deeltjes.filter(d => (d.l -= dt) > 0); for (const d of deeltjes) { d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 420 * dt; d.vx *= .985; x.globalAlpha = Math.min(1, d.l * 2); if (d.bol) { x.fillStyle = d.k; x.beginPath(); x.arc(d.x, d.y, d.r, 0, TAU); x.fill(); } else ster(d.x, d.y, d.r, d.d + T * 3, d.k); } x.globalAlpha = 1;

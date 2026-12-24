@@ -41,11 +41,12 @@ function teken() {
   const opt = '<option value="">Niemand</option>' + S.spelers.map(p => `<option value="${esc(p.id)}">${esc(p.naam)}</option>`).join('');
   if ($('ik').dataset.o !== opt) { $('ik').innerHTML = opt; $('ik').dataset.o = opt; } $('ik').value = ik.pid || '';
   // actie
-  const f = S.fase, mij = speler(ik.pid), pot = S.pot.includes(ik.pid), start = f === 'klaar' && S.pot.length > 0 && (ik.leider || S.starter === ik.pid);
+  const f = S.fase, mij = speler(ik.pid), pot = S.pot.includes(ik.pid), gevers = S.gever?.split('+') || [], start = (f === 'klaar' && S.pot.length > 0 && (ik.leider || S.starter === ik.pid)) || (f === 'gever' && (ik.leider || gevers.includes(ik.pid)));
   const naam = i => speler(i)?.naam || '';
   let k = '', u = '';
   if (f === 'lobby') { k = mij ? `Dag ${mij.naam}!` : 'Iedereen klaar?'; u = ik.leider ? 'Kies hierboven kinderen of volwassenen om te beginnen.' : 'Je bent erbij. Kijk naar het grote scherm.'; }
   else if (f === 'klaar') { k = !S.pot.length ? 'Nog geen deelnemers' : S.starter ? (S.starter === ik.pid ? 'Jij mag starten' : naam(S.starter) + ' mag starten') : ik.leider ? 'Klaar om te starten' : 'Even wachten'; u = start ? (ik.leider && S.starter && S.starter !== ik.pid ? 'Geef de telefoon door, of start zelf.' : 'Hoe langer je drukt, hoe meer kracht.') : S.pot.length ? 'Kijk naar het grote scherm.' : ''; }
+  else if (f === 'gever') { k = gevers.map(naam).join(', ').replace(/, ([^,]*)$/, ' en $1') + (gevers.length > 1 ? ' geven' : ' geeft') + ' een pakje'; u = start ? 'Draai nu voor wie het krijgt.' : 'Voor wie zou het zijn?'; }
   else if (f === 'aftellen') { k = 'Maak je klaar'; u = pot ? 'Straks zo snel mogelijk tikken.' : 'Supporteren mag.'; }
   else if (f === 'race') { k = pot ? 'Sneller!' : 'Wie wint de race?'; }
   else if (f === 'bezig') { k = 'Wie wordt het?'; u = 'Kijk naar het grote scherm.'; }
