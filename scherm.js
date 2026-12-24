@@ -120,10 +120,19 @@ addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter')
 
 /* ---------- pakjeslijst uit een persoonlijke link (#lijst=...) ----------
    Namen staan zo enkel in die link en in deze browser, niet in de openbare code. */
-function laadLijst() {
-  if (!location.hash.startsWith('#lijst=')) return;
+const bytes = t => Uint8Array.from(atob(t.trim().replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function laadLijst() {
+  // #open=<sleutel>: lijst.txt staat versleuteld online, enkel de link kan ze openen.
+  const open = location.hash.match(/^#open=([0-9a-f]{32})$/);
+  if (!open && !location.hash.startsWith('#lijst=')) return;
   try {
-    const L = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(location.hash.slice(7).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+    let ruw;
+    if (open) {
+      const d = bytes(await (await fetch('lijst.txt', { cache: 'no-store' })).text());
+      const k = await crypto.subtle.importKey('raw', Uint8Array.from(open[1].match(/../g), h => parseInt(h, 16)), 'AES-GCM', false, ['decrypt']);
+      ruw = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(0, 12) }, k, d.slice(12));
+    } else ruw = bytes(location.hash.slice(7));
+    const L = JSON.parse(new TextDecoder().decode(ruw));
     const zoek = n => S.spelers.find(p => p.naam.trim().toLowerCase() === n.toLowerCase());
     for (const [naam, groep] of L.s) { const p = zoek(naam); if (p) { p.naam = naam; p.groep = groep; p.pakjes = p.los; } else S.spelers.push({ id: 'l' + Math.random().toString(36).slice(2, 9), naam, groep, pakjes: 0, gekregen: 0, los: 0 }); }
     const weg = new Set(S.lijst.filter(g => g.weg).map(g => g.id));
