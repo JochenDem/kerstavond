@@ -26,6 +26,9 @@ const vulHtml = (i, h) => { const e = $(i); if (e._h !== h) { e._h = h; e.innerH
 function teken() {
   toon('v-code', !lijn); toon('v-uitsnede', bezigFoto);
   toon('v-leider', lijn && S && instel && !bezigFoto); toon('v-actie', lijn && !instel && !bezigFoto); toon('inst', lijn && S && !bezigFoto);
+  // Reset gedaan op eender welk scherm: ook deze gsm gaat terug naar het begin.
+  if (S) { const r = S.resets || 0; if (teken.r !== undefined && teken.r !== r) { instel = false; bezigFoto = false; teken.r = r; zekerUit(); scrollTo(0, 0); return teken(); } teken.r = r; }
+  toon('reset', lijn && S && !bezigFoto);
   $('inst').textContent = instel ? 'Terug naar het spel' : 'Instellingen';
   if (!lijn) return;
   if (!S) { $('kop').textContent = 'Verbinden met het grote scherm…'; $('uitleg').textContent = ''; return; }
@@ -35,16 +38,17 @@ function teken() {
   const f = S.fase, naam = i => speler(i)?.naam || '', ander = S.deel === 'kind' ? 'volw' : 'kind', DN = { kind: 'Deel 1: kinderen', volw: 'Deel 2: volwassenen' };
   const draai = (f === 'klaar' && S.pot.length > 0) || f === 'gever', naarAnder = f === 'finale' && S.over[ander] > 0;
   let k = '', u = '';
-  if (f === 'lobby') { k = 'Klaar om te beginnen?'; u = 'Deze gsm bedient het rad op het grote scherm.'; }
+  if (f === 'lobby') { k = 'Kerstavond'; u = 'Kies een deel om te beginnen.'; }
   else if (f === 'klaar') { k = S.pot.length ? 'Wie geeft?' : 'Nog geen pakjes'; u = S.starter ? naam(S.starter) + ' mag draaien.' : 'Eerste draai.'; }
   else if (f === 'gever') { k = 'Voor wie?'; u = `${S.geverNaam} ${S.gever.includes('+') ? 'zijn' : 'is'} de Kerstman! Tweede draai.`; }
   else if (f === 'winnaar') { const v = S.gift?.voor || [S.winnaar]; k = v.map(naam).join(' en ') + '!'; u = [S.gift?.van && `${v.length > 1 ? 'Samen een' : 'Een'} pakje van ${S.gift.van}.`, S.kaart].filter(Boolean).join(' '); if (teken.w !== S.winnaar) navigator.vibrate?.([100, 60, 100, 60, 300]); }
-  else if (f === 'finale') { k = 'Alle pakjes uitgedeeld'; u = naarAnder ? '' : 'Vrolijk kerstfeest!'; }
+  else if (f === 'finale') { k = naarAnder ? (S.deel === 'kind' ? 'De kinderen zijn klaar' : 'De volwassenen zijn klaar') : 'Alle pakjes uitgedeeld'; u = naarAnder ? (S.deel === 'kind' ? 'Nu zijn de volwassenen aan de beurt.' : 'Nu zijn de kinderen aan de beurt.') : 'Vrolijk kerstfeest!'; }
   else { k = 'Het rad draait'; u = 'Kijk naar het grote scherm.'; }
   teken.w = f === 'winnaar' ? S.winnaar : null;
   $('kop').textContent = k; $('uitleg').textContent = u;
   toon('pad', draai); toon('schud', draai && 'DeviceMotionEvent' in window && !schudt);
-  toon('verder', f === 'lobby' || naarAnder); $('verder').textContent = 'Start ' + DN[naarAnder ? ander : S.deel]; $('verder').dataset.v = naarAnder ? ander : S.deel;
+  const delen = ['kind', 'volw'].filter(d => S.over[d] > 0), kies = f === 'lobby' || naarAnder;
+  toon('keuze', kies); if (kies) vulHtml('keuze', delen.map(d => `<button class="${d}" data-v="${d}">${DN[d]}<small>${S.over[d]} pakjes</small></button>`).join(''));
   toon('volgende', f === 'winnaar'); $('volgende').textContent = S.over[S.deel] ? 'Terug naar het rad' : 'Dat was het laatste pakje!'; toon('terug', f === 'winnaar');
 }
 
@@ -53,9 +57,10 @@ $('inst').onclick = () => { instel = !instel; teken(); scrollTo(0, 0); };
 $('deel').onclick = e => { if (e.target.dataset.v) { stuur({ t: 'deel', v: e.target.dataset.v }); instel = false; teken(); scrollTo(0, 0); } };
 $('opdr').onchange = e => stuur({ t: 'opdrachten', v: e.target.checked });
 $('lobby').onclick = () => stuur({ t: 'lobby' });
-$('verder').onclick = e => stuur({ t: 'deel', v: e.currentTarget.dataset.v });
+$('keuze').onclick = e => { const b = e.target.closest('[data-v]'); if (b) stuur({ t: 'deel', v: b.dataset.v }); };
 $('volgende').onclick = () => stuur({ t: 'volgende' }); $('terug').onclick = () => stuur({ t: 'terug' });
-let zeker; $('opnieuw').onclick = () => { if (zeker) { clearTimeout(zeker); zeker = 0; $('opnieuw').textContent = 'Alles opnieuw'; stuur({ t: 'opnieuw' }); } else { $('opnieuw').textContent = 'Zeker? Tik nog eens'; zeker = setTimeout(() => { zeker = 0; $('opnieuw').textContent = 'Alles opnieuw'; }, 4000); } };
+let zeker; const zekerUit = () => { clearTimeout(zeker); zeker = 0; $('reset').textContent = 'Reset'; $('reset').classList.remove('g'); };
+$('reset').onclick = () => { if (zeker) { zekerUit(); stuur({ t: 'reset' }); return; } $('reset').textContent = 'Zeker? Alles begint opnieuw'; $('reset').classList.add('g'); zeker = setTimeout(zekerUit, 4000); };
 
 /* formulier */
 const leeg = () => ({ id: null, groep: 'kind', pakjes: S?.metLijst ? 0 : 1, foto: null }); let F = leeg();

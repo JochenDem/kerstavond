@@ -70,6 +70,7 @@ function ontvang(m) {
   if (['start', 'volgende', 'terug'].includes(m.t) && m.f && m.f !== S.fase) return; // andere gsm was eerst
   if (['deel', 'spel', 'speel', 'start'].includes(m.t)) $('begin').hidden = true;
   switch (m.t) {
+    case 'reset': doeReset(); return;
     case 'hallo': clearTimeout(helloT); helloT = setTimeout(() => { toon(); stuurStand(); }, 150); return;
     case 'speler': {
       const p = sp(m.p.id), v = { naam: String(m.p.naam).slice(0, 18), groep: m.p.groep === 'volw' ? 'volw' : 'kind', pakjes: klem(m.p.pakjes | 0, 0, 20) };
@@ -226,10 +227,14 @@ const resetUit = () => { clearTimeout(resetT); resetT = 0; $('reset').textConten
 $('reset').onclick = e => {
   e.currentTarget.blur(); if (uit) return;
   if (!resetT) { $('reset').textContent = 'Zeker? Klik nog eens, alles begint opnieuw'; $('reset').className = 'z'; resetT = setTimeout(resetUit, 4000); return; }
+  doeReset();
+};
+// Ook de resetknop op een gsm komt hier uit; elke gsm krijgt daarna de nieuwe stand.
+function doeReset() {
   resetUit(); rad.w = null; race = null; boom = null; deeltjes = []; $('tel').textContent = '';
   S.fase = 'klaar'; ontvang({ t: 'opnieuw' }); Object.assign(S, { deel: 'kind', gever: null, kaart: null, gift: null });
-  $('begin').hidden = false; bewaar();
-};
+  S.resets = (S.resets || 0) + 1; $('begin').hidden = false; bewaar();
+}
 
 /* ---------- geluid ---------- */
 let ac;
