@@ -49,7 +49,7 @@ function teken() {
   else if (f === 'klaar') { k = !S.pot.length ? 'Nog geen deelnemers' : S.starter ? (S.starter === ik.pid ? 'Jij mag starten' : naam(S.starter) + ' mag starten') : ik.leider ? 'Klaar om te starten' : 'Even wachten'; u = start ? (ik.leider && S.starter && S.starter !== ik.pid ? 'Geef de telefoon door, of start zelf.' : 'Hoe langer je drukt, hoe meer kracht.') : S.pot.length ? 'Kijk naar het grote scherm.' : ''; }
   else if (f === 'gever') { k = gevers.map(naam).join(', ').replace(/, ([^,]*)$/, ' en $1') + (gevers.length > 1 ? ' geven' : ' geeft') + ' een pakje'; u = start ? 'Draai nu voor wie het krijgt.' : 'Voor wie zou het zijn?'; }
   else if (f === 'aftellen') { k = 'Maak je klaar'; u = pot ? 'Straks zo snel mogelijk tikken.' : 'Supporteren mag.'; }
-  else if (f === 'race') { k = pot ? 'Sneller!' : 'Wie wint de race?'; }
+  else if (f === 'race') { k = pot ? 'Tik zo snel je kan!' : 'Wie wint de race?'; u = pot && mij ? mij.naam + ', iedereen krijgt straks een pakje.' : ''; }
   else if (f === 'bezig') { k = 'Wie wordt het?'; u = 'Kijk naar het grote scherm.'; }
   else if (f === 'winnaar') { const v = S.gift?.voor || [S.winnaar], ikke = v.includes(ik.pid); k = ikke ? (v.length > 1 ? 'Jullie krijgen een pakje!' : 'Jij krijgt een pakje!') : v.map(naam).join(' en ') + (v.length > 1 ? ' krijgen' : ' krijgt') + ' een pakje'; u = [S.gift?.van && 'Van ' + S.gift.van + '.', S.kaart].filter(Boolean).join(' '); if (ikke && teken.v !== n && !teken.gewonnen) { navigator.vibrate?.([100, 60, 100, 60, 300]); teken.gewonnen = 1; } }
   else { k = 'Alle pakjes uitgedeeld'; u = S.over[ander] ? '' : 'Vrolijk kerstfeest!'; }
