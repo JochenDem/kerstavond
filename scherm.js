@@ -53,8 +53,7 @@ const KAARTEN = {
   samen: ['Vorm samen een treintje: tsjoeke tsjoeke tuut!', 'Loop hand in hand als twee pinguïns.', 'Doe samen een olifant na: één de slurf, één de staart.', 'Doe elkaar na als in een spiegel.', 'Spring samen als twee kikkers naar jullie pakje.'],
   volw: ['Zing het refrein van een kerstliedje. De rest beoordeelt.', 'Raad wat erin zit. Mis? Dan help jij straks afruimen.', 'Geef iemand aan tafel een oprecht compliment.',
     'Vertel je ergste kerstcadeau ooit, zonder namen.', 'Open je pakje met één hand.', 'Breng een toost uit in precies vijf woorden.',
-    'Kies iemand die je pakje voor jou openmaakt.', 'Praat als de Kerstman tot het volgende pakje.', 'Kijk dolgelukkig, nog vóór je het opent.', 'Vertel je mooiste kerstherinnering in één zin.',
-    'Schud, luister, ruik en geef dan je definitieve gok.', 'Bedank de gever met een speech van tien seconden.', 'Neurie een kerstliedje. Wie het raadt, mag je pakje aangeven.', 'Open je pakje in slow motion.', 'Beschrijf je pakje als een veilingmeester. Eenmaal, andermaal!']
+    'Kies iemand die je pakje voor jou openmaakt.', 'Praat als de Kerstman tot het volgende pakje.', 'Kijk dolgelukkig, nog vóór je het opent.', 'Vertel je mooiste kerstherinnering in één zin.']
 };
 // Elke opdracht komt één keer, ook na herladen; pas als ze op zijn begint de reeks opnieuw.
 const trekKaart = () => {
