@@ -52,19 +52,19 @@ const KAARTEN = {
 };
 // Weetjes: enkel bij de volwassenen, af en toe, terwijl de gevers in beeld staan. Elk één keer.
 const WEETJES = [
-  'het maken van dit spel 3 badkuipen water heeft gekost?',
-  'mannelijke rendieren hun gewei meestal al vóór Kerstmis verliezen? Rudolf was dus wellicht een meisje.',
-  'geiten rechthoekige pupillen hebben?',
-  'Jingle Bells in 1965 als eerste liedje in de ruimte werd gespeeld?',
-  'het woord Kerstmis nergens voorkomt in de tekst van Jingle Bells?',
-  'de ogen van een rendier in de winter van goud naar blauw verkleuren?',
-  'sneeuw eigenlijk niet wit is, maar doorzichtig?'
+  'Wist je dat mannelijke rendieren hun gewei meestal al vóór Kerstmis verliezen? Rudolf was dus wellicht een meisje.',
+  'Wist je dat geiten rechthoekige pupillen hebben?',
+  'Wist je dat Jingle Bells in 1965 als eerste liedje in de ruimte werd gespeeld?',
+  'Wist je dat het woord Kerstmis nergens voorkomt in de tekst van Jingle Bells?',
+  'Wist je dat de ogen van een rendier in de winter van goud naar blauw verkleuren?',
+  'Wist je dat sneeuw eigenlijk niet wit is, maar doorzichtig?'
 ];
 function trekWeetje() {
   S.weetje = null; if (S.deel !== 'volw' || !S.opdrachten) return;
   S.gezienW ||= []; S.sinds = (S.sinds ?? 1) + 1;
-  const vrij = WEETJES.filter(w => !S.gezienW.includes(w)); if (!vrij.length || S.sinds < 3 || (S.sinds < 5 && rnd(1) < .5)) return;
-  S.weetje = S.gezienW.length ? kies(vrij) : vrij[0]; S.gezienW.push(S.weetje); S.sinds = 0;
+  // Eerst de eigen weetjes van de familie (uit opdrachten.txt), daarna de rest.
+  const los = l => (l || []).filter(w => !S.gezienW.includes(w)), eigen = los(S.eigenW), vrij = eigen.length ? eigen : los(WEETJES); if (!vrij.length || S.sinds < 3 || (S.sinds < 5 && rnd(1) < .5)) return;
+  S.weetje = kies(vrij); S.gezienW.push(S.weetje); S.sinds = 0;
 }
 // Eerst alle opdrachten één keer, dan pas opnieuw; en nooit twee keer dezelfde voor één persoon
 // zolang er nog andere zijn. Blijft kloppen na herladen.
@@ -83,7 +83,7 @@ const trekKaart = () => {
 const lijn = new Lijn(S.code, 'tv', ontvang, ok => $('lijn').hidden = ok);
 const mee = {};
 let uit = false; // staat het spel in een nieuwer venster open, dan zwijgt dit venster
-function stuurStand() { if (uit) return; lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, lijst: undefined, persoonlijk: undefined, gehad: undefined, kreeg: undefined, icoon: undefined, geverNaam: hoofd(geverNaam()), metLijst: S.lijst.length > 0, spelers: S.spelers.map(p => ({ ...p, tot: p.gekregen + rest(p) })), pot: spelers().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
+function stuurStand() { if (uit) return; lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, lijst: undefined, persoonlijk: undefined, eigenW: undefined, gezienW: undefined, gehad: undefined, kreeg: undefined, icoon: undefined, geverNaam: hoofd(geverNaam()), metLijst: S.lijst.length > 0, spelers: S.spelers.map(p => ({ ...p, tot: p.gekregen + rest(p) })), pot: spelers().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
 function bewaar() {
   if (uit) return;
   try { localStorage.kerst = JSON.stringify(S); if (fotosNieuw) { localStorage.kerstFotos = JSON.stringify(fotos); fotosNieuw = false; } } catch {}
@@ -181,7 +181,7 @@ async function laadIconen() {
       if (S.icoon[p.id] !== o.v || !fotos[p.id]) { S.icoon[p.id] = o.v; fotosNieuw = true; fotos[p.id] = o.k; laadFoto(p.id); }
       const g = new Image(); g.onload = () => groot[p.id] = g; g.src = o.g;
     }
-    const O = await ontsleutel('opdrachten.txt', k); S.persoonlijk = {};
+    const O = await ontsleutel('opdrachten.txt', k); S.persoonlijk = {}; S.eigenW = O._weetjes;
     for (const p of S.spelers) { const o = Object.entries(O).find(([n]) => n.toLowerCase() === p.naam.trim().toLowerCase()); if (o) S.persoonlijk[p.id] = o[1]; }
     bewaar();
   } catch (e) { console.error('Icoontjes niet geladen', e); }
@@ -220,7 +220,7 @@ function toon() {
     h = `<h1>${groep().length ? DEEL[S.deel] : 'Wie viert er mee?'}</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met een of meer telefoons om het rad te bedienen. Code: <b>${S.code}</b></p></div><p>${groep().length ? `${groep().length} deelnemers, ${over(S.deel)} pakjes onder de boom. ${metTel()}` : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
   } else if (S.fase === 'gever') {
     const g = S.gever.split('+'), een = new Set(vanGever().map(g => g.voor.join())).size === 1;
-    h = `<h1>${esc(hoofd(geverNaam()))} ${g.length > 1 ? 'zijn' : 'is'} de Kerstman!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>${S.weetje ? `<p class="kaart">Wist je dat ${esc(S.weetje)}</p>` : ''}`;
+    h = `<h1>${esc(hoofd(geverNaam()))} ${g.length > 1 ? 'zijn' : 'is'} de Kerstman!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>${S.weetje ? `<p class="kaart">${esc(S.weetje)}</p>` : ''}`;
   } else if (S.fase === 'klaar') {
     h = !groep().length ? `<h1>${DELEN[S.deel]}</h1><p>Voeg eerst deelnemers toe op de telefoon.</p>`
       : `<h1>${wie} ${doe}</h1><p>${DELEN[S.deel]}, nog ${n} ${n === 1 ? 'pakje' : 'pakjes'} onder de boom.${tweeDraai() ? ' Eerste draai: wie geeft?' : ''}${S.spel === 'slee' ? ' Iedereen rijdt mee en krijgt daarna een pakje. ' + metTel() : ''}</p>`;
