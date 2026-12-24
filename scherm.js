@@ -51,12 +51,16 @@ const KAARTEN = {
     'Loop achterstevoren naar je pakje.', 'Dans als een kerstelf tot bij je pakje.', 'Schaats op je sokken naar je pakje.', 'Wandel als een deftige koning of koningin.',
     'Stap als een cowboy naar je pakje.', 'Doe een kip na en leg een ei.', 'Zwaai met je armen als een inktvis.', 'Loop over een onzichtbaar koord. Niet vallen!'],
   samen: ['Vorm samen een treintje: tsjoeke tsjoeke tuut!', 'Loop hand in hand als twee pinguïns.', 'Doe samen een olifant na: één de slurf, één de staart.', 'Doe elkaar na als in een spiegel.', 'Spring samen als twee kikkers naar jullie pakje.'],
-  volw: ['Zing het refrein van een kerstliedje. De rest beoordeelt.', 'Raad wat erin zit. Mis? Dan schenk jij de volgende ronde in.', 'Geef iemand aan tafel een oprecht compliment.',
+  volw: ['Zing het refrein van een kerstliedje. De rest beoordeelt.', 'Raad wat erin zit. Mis? Dan help jij straks afruimen.', 'Geef iemand aan tafel een oprecht compliment.',
     'Vertel je ergste kerstcadeau ooit, zonder namen.', 'Open je pakje met één hand.', 'Breng een toost uit in precies vijf woorden.',
-    'Kies iemand die je pakje voor jou openmaakt.', 'Praat als de Kerstman tot het volgende pakje.', 'Kijk dolgelukkig, nog vóór je het opent.', 'Vertel je mooiste kerstherinnering in één zin.']
+    'Kies iemand die je pakje voor jou openmaakt.', 'Praat als de Kerstman tot het volgende pakje.', 'Kijk dolgelukkig, nog vóór je het opent.', 'Vertel je mooiste kerstherinnering in één zin.',
+    'Schud, luister, ruik en geef dan je definitieve gok.', 'Bedank de gever met een speech van tien seconden.', 'Neurie een kerstliedje. Wie het raadt, mag je pakje aangeven.', 'Open je pakje in slow motion.', 'Beschrijf je pakje als een veilingmeester. Eenmaal, andermaal!']
 };
 // Elke opdracht komt één keer, ook na herladen; pas als ze op zijn begint de reeks opnieuw.
 const trekKaart = () => {
+  // Eerst de persoonlijke teksten (versleuteld in opdrachten.txt), daarna de algemene.
+  const eigen = S.gift.voor.length === 1 && (S.persoonlijk?.[S.gift.voor[0]] || []).find(k => !(S.gehad || []).includes(k));
+  if (eigen) { (S.gehad ||= []).push(eigen); return eigen; }
   const soort = S.deel === 'kind' && S.gift.voor.length > 1 ? 'samen' : S.deel; S.gehad ||= [];
   let vrij = KAARTEN[soort].filter(k => !S.gehad.includes(k));
   if (!vrij.length) { S.gehad = S.gehad.filter(k => !KAARTEN[soort].includes(k)); vrij = KAARTEN[soort]; }
@@ -66,7 +70,7 @@ const trekKaart = () => {
 const lijn = new Lijn(S.code, 'tv', ontvang, ok => $('lijn').hidden = ok);
 const mee = {};
 let uit = false; // staat het spel in een nieuwer venster open, dan zwijgt dit venster
-function stuurStand() { if (uit) return; lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, lijst: undefined, geverNaam: hoofd(geverNaam()), metLijst: S.lijst.length > 0, spelers: S.spelers.map(p => ({ ...p, tot: p.gekregen + rest(p) })), pot: spelers().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
+function stuurStand() { if (uit) return; lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, lijst: undefined, persoonlijk: undefined, gehad: undefined, icoon: undefined, geverNaam: hoofd(geverNaam()), metLijst: S.lijst.length > 0, spelers: S.spelers.map(p => ({ ...p, tot: p.gekregen + rest(p) })), pot: spelers().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
 function bewaar() {
   if (uit) return;
   try { localStorage.kerst = JSON.stringify(S); if (fotosNieuw) { localStorage.kerstFotos = JSON.stringify(fotos); fotosNieuw = false; } } catch {}
@@ -164,6 +168,8 @@ async function laadIconen() {
       if (S.icoon[p.id] !== o.v || !fotos[p.id]) { S.icoon[p.id] = o.v; fotosNieuw = true; fotos[p.id] = o.k; laadFoto(p.id); }
       const g = new Image(); g.onload = () => groot[p.id] = g; g.src = o.g;
     }
+    const O = await ontsleutel('opdrachten.txt', k); S.persoonlijk = {};
+    for (const p of S.spelers) { const o = Object.entries(O).find(([n]) => n.toLowerCase() === p.naam.trim().toLowerCase()); if (o) S.persoonlijk[p.id] = o[1]; }
     bewaar();
   } catch (e) { console.error('Icoontjes niet geladen', e); }
 }
