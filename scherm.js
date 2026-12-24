@@ -58,6 +58,7 @@ function ontvang(m) {
   if (uit) return;
   if (m.pid) mee[m.pid] = Date.now();
   const vrij = !['bezig', 'aftellen', 'race'].includes(S.fase);
+  if (['deel', 'spel', 'speel', 'start'].includes(m.t)) $('begin').hidden = true;
   switch (m.t) {
     case 'hallo': clearTimeout(helloT); helloT = setTimeout(stuurStand, 150); return;
     case 'speler': {
@@ -136,6 +137,7 @@ try { const bc = new BroadcastChannel('kerst-tv'); bc.onmessage = () => { uit = 
 
 /* ---------- tekst ---------- */
 function toon() {
+  toonDelen();
   document.body.classList.toggle('race', S.spel === 'slee' && ['klaar', 'aftellen', 'race'].includes(S.fase));
   const aan = S.starter && sp(S.starter), n = over(S.deel), wie = aan ? esc(aan.naam) + ' mag' : 'De spelleider mag';
   const doe = { boom: 'het lichtje laten springen', slee: 'het startschot geven', rad: 'aan het rad draaien' }[S.spel];
@@ -143,7 +145,7 @@ function toon() {
   let h = '';
   if (S.fase === 'lobby') {
     const q = qrcode(0, 'M'); q.addData(url); q.make();
-    h = `<h1>Wie viert er mee?</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met je telefoon en kies je naam. Code: <b>${S.code}</b></p></div><p>${S.spelers.length ? S.spelers.length + (S.spelers.length === 1 ? ' deelnemer hangt' : ' deelnemers hangen') + ' al in de boom.' : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
+    h = `<h1>${groep().length ? DEEL[S.deel] : 'Wie viert er mee?'}</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met je telefoon en kies je naam. Code: <b>${S.code}</b></p></div><p>${groep().length ? `${groep().length} deelnemers, ${over(S.deel)} pakjes onder de boom.` : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
   } else if (S.fase === 'gever') {
     const g = S.gever.split('+'), een = new Set(vanGever().map(g => g.voor.join())).size === 1;
     h = `<h1>${esc(namen(g))} ${g.length > 1 ? 'geven' : 'geeft'}!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>`;
@@ -154,8 +156,23 @@ function toon() {
   else if (S.fase === 'aftellen') h = `<h1>Op uw plaatsen</h1>`;
   else if (S.fase === 'race') h = `<h1>Tik, tik, tik!</h1>`;
   else if (S.fase === 'winnaar') { const wij = S.gift?.voor.length > 1, v = S.gift?.van; h = `<h1>${esc(rijtje((S.gift?.voor || [S.winnaar]).map(i => sp(i)?.naam || '')))}!</h1><p>${v ? `${wij ? 'Samen een' : 'Een'} pakje van ${esc(v)}.` : 'Het volgende pakje is voor jou.'}</p>${S.kaart ? `<p class="kaart">${esc(S.kaart)}</p>` : ''}`; }
-  else { const a = S.deel === 'kind' ? 'volw' : 'kind'; h = over(a) ? `<h1>Alle pakjes uitgedeeld</h1><p>Nu zijn de ${DELEN[a].toLowerCase()} aan de beurt.</p>` : `<h1>Vrolijk kerstfeest!</h1><p>Alle pakjes zijn uitgedeeld. Tijd voor dessert.</p>`; }
+  else { const a = S.deel === 'kind' ? 'volw' : 'kind'; h = over(a) ? `<h1>${S.deel === 'kind' ? 'Deel 1 is klaar!' : 'Alle pakjes uitgedeeld'}</h1><p>Nu zijn de ${DELEN[a].toLowerCase()} aan de beurt.</p>` : `<h1>Vrolijk kerstfeest!</h1><p>Alle pakjes zijn uitgedeeld. Tijd voor dessert.</p>`; }
   $('tekst').innerHTML = h;
+}
+
+/* ---------- startpagina: deel 1 en deel 2 ---------- */
+const DEEL = { kind: 'Deel 1: de kinderen', volw: 'Deel 2: de volwassenen' };
+function toonDelen() {
+  if (uit || $('begin').hidden) return;
+  $('delen').innerHTML = ['kind', 'volw'].map(d => {
+    const p = S.spelers.filter(q => q.groep === d), n = over(d), gedaan = p.some(q => q.gekregen);
+    return `<button class="${d}" data-deel="${d}"><span class="t">${DEEL[d]}</span><span class="g">${p.map(q => `<i ${fotos[q.id] ? `style="background-image:url(${esc(fotos[q.id])})"` : ''}>${fotos[q.id] ? '' : esc(q.naam[0] || '?')}</i>`).join('')}</span><span>${!p.length ? 'Nog geen deelnemers' : n ? `${gedaan ? 'Nog ' : ''}${n} ${n === 1 ? 'pakje' : 'pakjes'}` : gedaan ? 'Alle pakjes zijn uitgedeeld' : 'Nog geen pakjes'}</span></button>`;
+  }).join('');
+}
+function naarDeel(d) {
+  if (S.deel !== d) Object.assign(S, { deel: d, spel: d === 'volw' ? 'rad' : 'boom', starter: null, winnaar: null, gever: null, fase: 'lobby' });
+  if (S.fase === 'finale' && over(d)) S.fase = 'klaar';
+  if (S.fase === 'lobby' && S.spelers.some(p => p.gekregen && p.groep === d)) S.fase = over(d) ? 'klaar' : 'finale';
 }
 
 /* ---------- geluid ---------- */
@@ -166,7 +183,13 @@ function toonNoot(f, d = .12, wanneer = 0, vol = .16, type = 'triangle') {
 }
 // Refrein van Jingle Bells (James Pierpont, 1857)
 const melodie = () => [[659, 0], [659, .22], [659, .44], [659, .88], [659, 1.1], [659, 1.32], [659, 1.76], [784, 1.98], [523, 2.2], [587, 2.42], [659, 2.64]].forEach(([f, w]) => toonNoot(f, f === 659 && w > 2.5 ? 1.6 : .5, w, .2));
-$('go').onclick = () => { try { ac = new AudioContext(); toonNoot(784, .5); } catch {} document.documentElement.requestFullscreen?.().catch(() => {}); $('begin').hidden = true; $('go').blur(); };
+const geluidAan = () => { try { ac ||= new AudioContext(); ac.resume(); } catch {} };
+addEventListener('pointerdown', geluidAan);
+$('delen').onclick = e => {
+  const b = e.target.closest('[data-deel]'); if (!b) return;
+  geluidAan(); toonNoot(784, .5); document.documentElement.requestFullscreen?.().catch(() => {});
+  $('begin').hidden = true; document.activeElement?.blur(); naarDeel(b.dataset.deel); bewaar();
+};
 
 /* ---------- tekenen: hoogte is altijd 1080 ---------- */
 const cv = $('c'), x = cv.getContext('2d'); let W = 1920, H = 1080, fond, T = 0, winT = 0;
@@ -367,8 +390,9 @@ function frame(ms) {
   const dt = Math.min(.05, (ms - vorige) / 1000 || 0); vorige = ms; T += dt;
   x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(fond, 0, 0); const k = cv.height / H; x.scale(k, k);
   const cx = W * .7;
-  if (S.fase === 'winnaar' && sp(S.winnaar)) tekenWinnaar(cx);
-  else if (S.fase === 'lobby') tekenBoom(cx, S.spelers.map(p => p.id));
+  if (!$('begin').hidden) { /* startpagina: alleen het landschap */ }
+  else if (S.fase === 'winnaar' && sp(S.winnaar)) tekenWinnaar(cx);
+  else if (S.fase === 'lobby') tekenBoom(cx, (groep().length ? groep() : S.spelers).map(p => p.id));
   else if (S.fase === 'finale') { tekenBoom(cx, S.spelers.map(p => p.id)); if (rnd(1) < dt * .5) sterren(W * rnd(1), 100 + rnd(300), 30); }
   else if (S.spel === 'slee') tekenRace(dt);
   else if (S.spel === 'rad') tekenRad(cx, 545, S.fase === 'bezig' ? rad.vak : S.fase === 'gever' ? voorVakken() : tweeDraai() ? geverVakken() : radVakken(pot()));

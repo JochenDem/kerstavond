@@ -41,20 +41,23 @@ function teken() {
   const opt = '<option value="">Niemand</option>' + S.spelers.map(p => `<option value="${esc(p.id)}">${esc(p.naam)}</option>`).join('');
   if ($('ik').dataset.o !== opt) { $('ik').innerHTML = opt; $('ik').dataset.o = opt; } $('ik').value = ik.pid || '';
   // actie
+  const ander = S.deel === 'kind' ? 'volw' : 'kind', DN = { kind: 'Deel 1: kinderen', volw: 'Deel 2: volwassenen' };
   const f = S.fase, mij = speler(ik.pid), pot = S.pot.includes(ik.pid), gevers = S.gever?.split('+') || [], start = (f === 'klaar' && S.pot.length > 0 && (ik.leider || S.starter === ik.pid)) || (f === 'gever' && (ik.leider || gevers.includes(ik.pid)));
   const naam = i => speler(i)?.naam || '';
   let k = '', u = '';
-  if (f === 'lobby') { k = mij ? `Dag ${mij.naam}!` : 'Iedereen klaar?'; u = ik.leider ? 'Kies hierboven kinderen of volwassenen om te beginnen.' : 'Je bent erbij. Kijk naar het grote scherm.'; }
+  if (f === 'lobby') { k = mij ? `Dag ${mij.naam}!` : 'Iedereen klaar?'; u = ik.leider ? ''  : 'Je bent erbij. Kijk naar het grote scherm.'; }
   else if (f === 'klaar') { k = !S.pot.length ? 'Nog geen deelnemers' : S.starter ? (S.starter === ik.pid ? 'Jij mag starten' : naam(S.starter) + ' mag starten') : ik.leider ? 'Klaar om te starten' : 'Even wachten'; u = start ? (ik.leider && S.starter && S.starter !== ik.pid ? 'Geef de telefoon door, of start zelf.' : 'Hoe langer je drukt, hoe meer kracht.') : S.pot.length ? 'Kijk naar het grote scherm.' : ''; }
   else if (f === 'gever') { k = gevers.map(naam).join(', ').replace(/, ([^,]*)$/, ' en $1') + (gevers.length > 1 ? ' geven' : ' geeft') + ' een pakje'; u = start ? 'Draai nu voor wie het krijgt.' : 'Voor wie zou het zijn?'; }
   else if (f === 'aftellen') { k = 'Maak je klaar'; u = pot ? 'Straks zo snel mogelijk tikken.' : 'Supporteren mag.'; }
   else if (f === 'race') { k = pot ? 'Sneller!' : 'Wie wint de race?'; }
   else if (f === 'bezig') { k = 'Wie wordt het?'; u = 'Kijk naar het grote scherm.'; }
   else if (f === 'winnaar') { const v = S.gift?.voor || [S.winnaar], ikke = v.includes(ik.pid); k = ikke ? (v.length > 1 ? 'Jullie krijgen een pakje!' : 'Jij krijgt een pakje!') : v.map(naam).join(' en ') + (v.length > 1 ? ' krijgen' : ' krijgt') + ' een pakje'; u = [S.gift?.van && 'Van ' + S.gift.van + '.', S.kaart].filter(Boolean).join(' '); if (ikke && teken.v !== n && !teken.gewonnen) { navigator.vibrate?.([100, 60, 100, 60, 300]); teken.gewonnen = 1; } }
-  else { k = 'Alle pakjes uitgedeeld'; u = ik.leider && S.over[S.deel === 'kind' ? 'volw' : 'kind'] ? 'Kies hierboven de andere groep om verder te gaan.' : 'Vrolijk kerstfeest!'; }
+  else { k = 'Alle pakjes uitgedeeld'; u = S.over[ander] ? '' : 'Vrolijk kerstfeest!'; }
   if (f !== 'winnaar') teken.gewonnen = 0;
   $('kop').textContent = k; $('uitleg').textContent = u;
   toon('pad', start); toon('schud', start && 'DeviceMotionEvent' in window && !schudt); toon('tikker', (f === 'race' || f === 'aftellen') && pot); $('tikker').disabled = f !== 'race';
+  const naarAnder = f === 'finale' && S.over[ander] > 0; toon('verder', ik.leider && (f === 'lobby' || naarAnder)); $('verder').textContent = 'Start ' + DN[naarAnder ? ander : S.deel]; $('verder').dataset.v = naarAnder ? ander : S.deel;
+  toon('spel', S.deel === 'kind');
   toon('volgende', ik.leider && f === 'winnaar'); toon('terug', ik.leider && f === 'winnaar');
 }
 
@@ -62,12 +65,13 @@ function teken() {
 $('wieLijst').onclick = e => { const b = e.target.closest('.p'); if (b) { zetIk({ pid: b.dataset.id }); stuur({ t: 'hallo' }); } };
 $('wordLeider').onclick = () => zetIk({ leider: true });
 $('anders').onclick = () => zetIk({});
-$('tabs').onclick = e => { if (e.target.dataset.t) { tab = e.target.dataset.t; if (tab === 'spel' && S?.fase === 'lobby') stuur({ t: 'speel' }); teken(); } };
+$('tabs').onclick = e => { if (e.target.dataset.t) { tab = e.target.dataset.t; teken(); } };
 $('deel').onclick = e => e.target.dataset.v && stuur({ t: 'deel', v: e.target.dataset.v });
 $('spel').onclick = e => e.target.dataset.v && stuur({ t: 'spel', v: e.target.dataset.v });
 $('opdr').onchange = e => stuur({ t: 'opdrachten', v: e.target.checked });
 $('ik').onchange = e => zetIk({ leider: true, pid: e.target.value || undefined });
 $('lobby').onclick = () => stuur({ t: 'lobby' });
+$('verder').onclick = e => stuur({ t: 'deel', v: e.currentTarget.dataset.v });
 $('volgende').onclick = () => stuur({ t: 'volgende' }); $('terug').onclick = () => stuur({ t: 'terug' });
 let zeker; $('opnieuw').onclick = () => { if (zeker) { clearTimeout(zeker); zeker = 0; $('opnieuw').textContent = 'Alles opnieuw'; stuur({ t: 'opnieuw' }); } else { $('opnieuw').textContent = 'Zeker? Tik nog eens'; zeker = setTimeout(() => { zeker = 0; $('opnieuw').textContent = 'Alles opnieuw'; }, 4000); } };
 
