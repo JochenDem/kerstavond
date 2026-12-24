@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,viewport-fit=cover">
+<title>Kerstavond, telefoon</title><meta name="theme-color" content="#3a0f1d"><link rel="stylesheet" href="stijl.css">
+<style>
+body{min-height:100dvh;padding:calc(18px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));max-width:560px;margin:auto;touch-action:manipulation}
+h1{font-size:36px;overflow-wrap:anywhere}h2{font-size:25px}
+p{margin:0}section{display:grid;gap:18px}
+.k{border:0;border-radius:14px;min-height:52px;padding:10px 18px;background:#5d1c2e;font-weight:650}
+.k.g{background:var(--licht);color:var(--diep)}.k.n{background:none;text-decoration:underline;text-underline-offset:4px}
+.k:disabled{opacity:.45}
+.rij{display:flex;gap:10px;flex-wrap:wrap}.rij>*{flex:1}
+.seg{display:flex;background:var(--diep);border-radius:16px;padding:4px}
+.seg button{flex:1;border:0;background:none;border-radius:12px;min-height:48px;font-weight:650;padding:4px}
+.seg button[aria-pressed=true]{background:var(--sneeuw);color:var(--diep)}
+input[type=text],select{width:100%;min-height:52px;border-radius:14px;border:2px solid #8a3b4c;background:var(--diep);padding:8px 14px;font-size:18px}
+label{display:grid;gap:6px;font-weight:600}
+.vorm{background:#4b1525;border-radius:20px;padding:18px;display:grid;gap:16px}
+.lijst{display:grid;gap:8px}
+.p{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;background:#4b1525;border-radius:16px;padding:9px 14px 9px 9px;min-height:64px}
+.p i{width:46px;height:46px;border-radius:50%;background:var(--den) center/cover;display:grid;place-items:center;font:400 24px Titel,serif;flex:none}
+.p span{flex:1;font-weight:700;font-size:18px;overflow:hidden;text-overflow:ellipsis}.p small{font-size:14px;font-weight:500;flex:none}
+#pad,#tikker{border:0;width:100%;height:min(46dvh,340px);border-radius:32px;background:var(--den);position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font:400 34px/1.15 Titel,serif;padding:20px}
+#pad i{position:absolute;inset:auto 0 0;height:0;background:var(--gloed)}#pad span{position:relative}
+#tikker{background:var(--gloed);height:min(60dvh,460px);font-size:54px}#tikker.a{background:var(--licht);color:var(--diep)}
+#uitsnede canvas{width:min(100%,320px);aspect-ratio:1;border-radius:50%;margin:auto;display:block;touch-action:none;background:var(--diep)}
+input[type=range]{width:100%;height:44px;accent-color:var(--licht)}
+#stil{background:var(--sneeuw);color:var(--diep);border-radius:14px;padding:12px 16px;font-weight:600;margin-bottom:16px}
+.vink{display:flex;align-items:center;gap:12px;min-height:48px}.vink input{width:26px;height:26px;accent-color:var(--licht)}
+</style></head><body>
+<div id="stil" hidden>Ik vind het grote scherm niet. Staat de pagina daar open?</div>
+<section id="v-code" hidden><h1>Kerstavond</h1><label>Code op het grote scherm<input type="text" id="code" autocapitalize="characters" autocomplete="off" maxlength="5"></label><button class="k g" id="codeGo">Meedoen</button></section>
+<section id="v-wie" hidden><h1>Wie ben jij?</h1><div class="lijst" id="wieLijst"></div><button class="k" id="wordLeider">Ik ben de spelleider</button></section>
+<section id="v-uitsnede" hidden><div id="uitsnede" style="display:grid;gap:18px"><h1>Zet het gezicht in de cirkel</h1><canvas width="320" height="320"></canvas><label>Inzoomen<input type="range" id="zoom" min="1" max="5" step=".01" value="1"></label><div class="rij"><button class="k" id="snijNee">Annuleren</button><button class="k g" id="snijJa">Foto gebruiken</button></div></div></section>
+<section id="v-leider" hidden>
+  <div class="seg" id="tabs"><button data-t="deel" aria-pressed="true">Deelnemers</button><button data-t="spel" aria-pressed="false">Spelen</button></div>
+  <div id="t-deel" style="display:grid;gap:18px">
+    <form class="vorm" id="vorm"><h2 id="vormT">Deelnemer toevoegen</h2>
+      <label>Naam<input type="text" id="naam" maxlength="18" autocomplete="off"></label>
+      <div class="seg" id="groep"><button type="button" data-g="kind" aria-pressed="true">Kind</button><button type="button" data-g="volw" aria-pressed="false">Volwassene</button></div>
+      <div class="rij" style="align-items:center"><span style="flex:2;font-weight:600">Aantal pakjes: <b id="aantal">1</b></span><button type="button" class="k" id="min" aria-label="Minder pakjes">−</button><button type="button" class="k" id="plus" aria-label="Meer pakjes">+</button></div>
+      <button type="button" class="k" id="kiesFoto">Foto kiezen</button><input type="file" id="bestand" accept="image/*" hidden>
+      <button class="k g" id="opslaan">Toevoegen</button>
+      <div class="rij" id="bewerk" hidden><button type="button" class="k n" id="stop">Annuleren</button><button type="button" class="k n" id="wis">Verwijderen</button></div>
+    </form>
+    <div class="lijst" id="lijst"></div>
+  </div>
+  <div id="t-spel" style="display:grid;gap:18px" hidden>
+    <div class="seg" id="deel"><button data-v="kind">Kinderen</button><button data-v="volw">Volwassenen</button></div>
+    <div class="seg" id="spel"><button data-v="boom">Kerstboom</button><button data-v="slee">Sleerace</button><button data-v="rad">Rad</button></div>
+  </div>
+</section>
+<section id="v-actie" hidden style="margin-top:18px">
+  <h1 id="kop"></h1><p id="uitleg"></p>
+  <button id="pad" hidden><i></i><span>Houd ingedrukt en laat los</span></button>
+  <button class="k" id="schud" hidden>Liever schudden met je telefoon</button>
+  <button id="tikker" hidden>Tik!</button>
+  <button class="k g" id="volgende" hidden>Volgende pakje</button>
+  <button class="k n" id="terug" hidden>Deze beurt telt niet, ongedaan maken</button>
+</section>
+<section id="v-extra" hidden style="margin-top:22px">
+  <label class="vink" style="grid-template-columns:auto 1fr"><input type="checkbox" id="opdr">Opdracht bij elk pakje</label>
+  <label>Ik speel zelf mee als<select id="ik"></select></label>
+  <div class="rij"><button class="k" id="lobby">Toon QR-code</button><button class="k" id="opnieuw">Alles opnieuw</button></div>
+</section>
+<button class="k n" id="anders" hidden style="margin-top:22px">Iemand anders kiezen</button>
+<script src="supabase.js"></script><script src="kern.js"></script><script src="telefoon.js"></script></body></html>

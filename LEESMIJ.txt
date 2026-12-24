@@ -1,0 +1,5 @@
+KERSTAVOND
+index.html     = groot scherm
+telefoon.html  = telefoon (opent vanzelf via de QR-code)
+Zet deze hele map samen online; de bestanden horen bij elkaar.
+Op het grote scherm: F = volledig scherm, spatie = starten of volgende pakje.

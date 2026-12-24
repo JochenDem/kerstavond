@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Kerstavond, groot scherm</title><link rel="stylesheet" href="stijl.css">
+<style>
+html,body{height:100%;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#tekst{position:fixed;left:4vw;top:50%;transform:translateY(-50%);width:40vw;display:flex;flex-direction:column;gap:2.4vh;background:rgb(40 7 15/.86);border-radius:3vh;padding:5vh 3vw}
+#tekst h1{font-size:min(9.5vh,6vw);text-wrap:balance;overflow-wrap:anywhere}
+#tekst p{margin:0;font-size:min(3.5vh,2.2vw);text-wrap:pretty}
+#tekst .kaart{background:var(--sneeuw);color:var(--diep);padding:2.4vh 2vw;border-radius:1.2vh;font-weight:650;transform:rotate(-1.2deg)}
+#tekst .qr{display:flex;gap:2vw;align-items:center}
+#tekst .qr svg{width:min(30vh,17vw);height:auto;background:#fff;border-radius:1.4vh;flex:none;display:block}
+#tekst .qr b{font-size:1.5em;letter-spacing:.06em;display:block}
+body.race #tekst{top:4.5vh;transform:none;width:90vw;gap:1vh;background:none;padding:0}
+body.race #tekst h1{font-size:min(8vh,5vw)}
+#tel{position:fixed;inset:0;display:grid;place-items:center;font:400 42vh/1 Titel,serif;pointer-events:none}
+#begin{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:3vh;text-align:center;background:rgb(40 7 15/.72)}
+#begin h1{font-size:13vh}
+#begin button{background:var(--licht);color:var(--diep);border:0;border-radius:99px;font-weight:750;font-size:3.4vh;padding:2.2vh 5vh}
+#begin p{margin:0;font-size:2.4vh}
+#lijn{position:fixed;right:2vw;bottom:2vh;font-size:2vh;background:var(--diep);padding:.8vh 1.4vw;border-radius:99px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="tekst" aria-live="polite"></div><div id="tel"></div>
+<div id="lijn" hidden>Geen verbinding met de telefoons, ik probeer opnieuw</div>
+<div id="begin"><h1>Kerstavond</h1><button id="go">Start op groot scherm</button><p>Zet het geluid van de tv aan</p></div>
+<script src="supabase.js"></script><script src="qrcode.js"></script><script src="kern.js"></script><script src="scherm.js"></script>
+</body></html>

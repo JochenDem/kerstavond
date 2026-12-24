@@ -1,0 +1,10 @@
+@font-face{font-family:Titel;src:url(titel.woff2)}
+@font-face{font-family:Tekst;src:url(tekst.woff2);font-weight:300 900}
+:root{color-scheme:dark;--nacht:#3a0f1d;--diep:#28070f;--gloed:#d9604a;--sneeuw:#fff3e8;--den:#1f5a42;--licht:#ffd36b}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--nacht);color:var(--sneeuw);font:500 17px/1.45 Tekst,system-ui,sans-serif}
+h1,h2,.t{font-family:Titel,Georgia,serif;font-weight:400;line-height:1.08;margin:0}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--licht);outline-offset:3px}

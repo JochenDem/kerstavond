@@ -1,0 +1,314 @@
+const $ = i => document.getElementById(i), TAU = Math.PI * 2;
+const rnd = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 2 ** 32 * n; };
+const kies = a => a[Math.floor(rnd(a.length))];
+const klem = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- toestand: dit scherm is de baas ---------- */
+const nieuw = () => ({
+  code: Array.from({ length: 5 }, () => kies([...'ABCDEFGHJKMNPQRSTUVWXYZ23456789'])).join(''),
+  fase: 'lobby', deel: 'kind', spel: 'boom', opdrachten: true, spelers: [], starter: null, winnaar: null, kaart: null
+});
+let S, fotos = {};
+try { S = JSON.parse(localStorage.kerst); fotos = JSON.parse(localStorage.kerstFotos || '{}'); } catch {}
+if (!S?.code) S = nieuw();
+if (['bezig', 'aftellen', 'race'].includes(S.fase)) S.fase = 'klaar';
+const beeld = {};
+const laadFoto = id => { const i = new Image(); i.onload = () => beeld[id] = i; i.src = fotos[id]; };
+Object.keys(fotos).forEach(laadFoto);
+
+const sp = id => S.spelers.find(p => p.id === id);
+const groep = () => S.spelers.filter(p => p.groep === S.deel);
+const rest = p => p.pakjes - p.gekregen;
+// Eerlijk: eerst iedereen één pakje, dan pas een tweede ronde.
+const pot = () => { const g = groep().filter(p => rest(p) > 0), m = Math.min(...g.map(p => p.gekregen)); return g.filter(p => p.gekregen === m); };
+const over = d => S.spelers.filter(p => p.groep === d).reduce((s, p) => s + Math.max(0, rest(p)), 0);
+
+const KAARTEN = {
+  kind: ['Doe een rendier na.', 'Lach zoals de Kerstman: ho ho ho!', 'Loop als een pinguïn naar je pakje.', 'Geef iemand een dikke knuffel.',
+    'Zing een stukje van een kerstliedje.', 'Schud aan je pakje en raad wat erin zit.', 'Draai drie keer rond als een sneeuwvlok.', 'Sta tien tellen stil als een sneeuwpop.'],
+  volw: ['Zing het refrein van een kerstliedje. De rest beoordeelt.', 'Raad wat erin zit. Mis? Dan schenk jij de volgende ronde in.', 'Geef iemand aan tafel een oprecht compliment.',
+    'Vertel je ergste kerstcadeau ooit, zonder namen.', 'Open je pakje met één hand.', 'Breng een toost uit in precies vijf woorden.',
+    'Kies iemand die je pakje voor jou openmaakt.', 'Praat als de Kerstman tot het volgende pakje.', 'Kijk dolgelukkig, nog vóór je het opent.', 'Vertel je mooiste kerstherinnering in één zin.']
+};
+let stapel = [];
+const trekKaart = () => { if (!stapel.length || stapel.d !== S.deel) { stapel = KAARTEN[S.deel].map(k => [rnd(1), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]); stapel.d = S.deel; } return stapel.pop(); };
+
+const lijn = new Lijn(S.code, 'tv', ontvang, ok => $('lijn').hidden = ok);
+const mee = {};
+function stuurStand() { lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, pot: pot().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
+function bewaar() {
+  try { localStorage.kerst = JSON.stringify(S); localStorage.kerstFotos = JSON.stringify(fotos); } catch {}
+  toon(); stuurStand();
+}
+setInterval(stuurStand, 10000);
+let helloT;
+function ontvang(m) {
+  if (m.pid) mee[m.pid] = Date.now();
+  const vrij = !['bezig', 'aftellen', 'race'].includes(S.fase);
+  switch (m.t) {
+    case 'hallo': clearTimeout(helloT); helloT = setTimeout(stuurStand, 150); return;
+    case 'speler': {
+      const p = sp(m.p.id), v = { naam: String(m.p.naam).slice(0, 18), groep: m.p.groep === 'volw' ? 'volw' : 'kind', pakjes: klem(m.p.pakjes | 0, 1, 20) };
+      if (p) Object.assign(p, v); else S.spelers.push({ id: m.p.id, gekregen: 0, ...v });
+      break;
+    }
+    case 'foto': if (!/^data:image\/jpeg;base64,/.test(m.data)) return; fotos[m.id] = m.data; laadFoto(m.id); break;
+    case 'wis': if (!vrij) return; S.spelers = S.spelers.filter(p => p.id !== m.id); delete fotos[m.id]; delete beeld[m.id]; if (S.starter === m.id) S.starter = null; if (S.winnaar === m.id) { S.winnaar = null; S.fase = 'klaar'; } break;
+    case 'deel': if (!vrij) return; S.deel = m.v; S.starter = null; S.fase = over(m.v) ? 'klaar' : 'finale'; break;
+    case 'spel': if (!vrij) return; S.spel = m.v; if (S.fase !== 'winnaar') S.fase = over(S.deel) ? 'klaar' : 'finale'; break;
+    case 'opdrachten': S.opdrachten = !!m.v; break;
+    case 'lobby': if (!vrij) return; S.fase = 'lobby'; break;
+    case 'speel': if (!vrij) return; S.fase = over(S.deel) ? 'klaar' : 'finale'; break;
+    case 'start': start(m.kracht); return;
+    case 'tik': if (race) { const r = race.find(r => r.id === m.pid); if (r) { r.tikt = true; r.tempo = klem(m.n / .5 / 7, 0, 1); r.tikT = T; } } return;
+    case 'volgende': volgende(); return;
+    case 'terug': if (S.fase !== 'winnaar' || !sp(S.winnaar)) return; sp(S.winnaar).gekregen--; S.winnaar = null; S.fase = 'klaar'; break;
+    case 'opnieuw': if (!vrij) return; S.spelers.forEach(p => p.gekregen = 0); Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
+    default: return;
+  }
+  bewaar();
+}
+function volgende() { if (S.fase !== 'winnaar') return; S.starter = S.winnaar; S.winnaar = null; S.fase = over(S.deel) ? 'klaar' : 'finale'; if (S.fase === 'finale') feest(); bewaar(); }
+function start(kracht) {
+  if (S.fase !== 'klaar') return;
+  const p = pot(); if (!p.length) return;
+  kracht = klem(+kracht || .5, 0, 1);
+  if (p.length === 1) return wint(p[0].id);
+  if (S.spel === 'slee') { S.fase = 'aftellen'; maakRace(p); let k = 3; const tik = () => { if (k) { $('tel').textContent = k--; toonNoot(523, .25); setTimeout(tik, 900); } else { $('tel').textContent = ''; toonNoot(1046, .5); S.fase = 'race'; bewaar(); } }; tik(); }
+  else { S.fase = 'bezig'; S.spel === 'boom' ? startBoom(p, kracht) : startRad(p, kracht); }
+  bewaar();
+}
+function wint(id) {
+  race = null; boom = null;
+  sp(id).gekregen++; S.winnaar = id; S.fase = 'winnaar'; S.kaart = S.opdrachten ? trekKaart() : null; winT = T;
+  melodie(); setTimeout(feest, 500); bewaar();
+}
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { if (!$('begin').hidden) return; e.preventDefault(); S.fase === 'winnaar' ? volgende() : start(.6); } if (e.key === 'f') document.documentElement.requestFullscreen?.(); });
+
+/* ---------- tekst ---------- */
+function toon() {
+  document.body.classList.toggle('race', S.spel === 'slee' && ['klaar', 'aftellen', 'race'].includes(S.fase));
+  const aan = S.starter && sp(S.starter), n = over(S.deel), wie = aan ? esc(aan.naam) + ' mag' : 'De spelleider mag';
+  const doe = { boom: 'het lichtje laten springen', slee: 'het startschot geven', rad: 'aan het rad draaien' }[S.spel];
+  const url = new URL('telefoon.html', location.href).href + '#' + S.code;
+  let h = '';
+  if (S.fase === 'lobby') {
+    const q = qrcode(0, 'M'); q.addData(url); q.make();
+    h = `<h1>Wie viert er mee?</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met je telefoon en kies je naam. Code: <b>${S.code}</b></p></div><p>${S.spelers.length ? S.spelers.length + (S.spelers.length === 1 ? ' deelnemer hangt' : ' deelnemers hangen') + ' al in de boom.' : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
+  } else if (S.fase === 'klaar') {
+    h = !groep().length ? `<h1>${DELEN[S.deel]}</h1><p>Voeg eerst deelnemers toe op de telefoon.</p>`
+      : `<h1>${wie} ${doe}</h1><p>${DELEN[S.deel]}, nog ${n} ${n === 1 ? 'pakje' : 'pakjes'} onder de boom.</p>`;
+  } else if (S.fase === 'bezig') h = `<h1>Wie wordt het?</h1>`;
+  else if (S.fase === 'aftellen') h = `<h1>Op uw plaatsen</h1>`;
+  else if (S.fase === 'race') h = `<h1>Tik, tik, tik!</h1>`;
+  else if (S.fase === 'winnaar') h = `<h1>${esc(sp(S.winnaar)?.naam || '')}!</h1><p>Het volgende pakje is voor jou.</p>${S.kaart ? `<p class="kaart">${esc(S.kaart)}</p>` : ''}`;
+  else { const a = S.deel === 'kind' ? 'volw' : 'kind'; h = over(a) ? `<h1>Alle pakjes uitgedeeld</h1><p>Nu zijn de ${DELEN[a].toLowerCase()} aan de beurt.</p>` : `<h1>Vrolijk kerstfeest!</h1><p>Alle pakjes zijn uitgedeeld. Tijd voor dessert.</p>`; }
+  $('tekst').innerHTML = h;
+}
+
+/* ---------- geluid ---------- */
+let ac;
+function toonNoot(f, d = .12, wanneer = 0, vol = .16, type = 'triangle') {
+  if (!ac) return; const t = ac.currentTime + wanneer;
+  for (const [m, v] of [[1, 1], [2.76, .25]]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f * m; g.gain.setValueAtTime(vol * v, t); g.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d); }
+}
+// Refrein van Jingle Bells (James Pierpont, 1857)
+const melodie = () => [[659, 0], [659, .22], [659, .44], [659, .88], [659, 1.1], [659, 1.32], [659, 1.76], [784, 1.98], [523, 2.2], [587, 2.42], [659, 2.64]].forEach(([f, w]) => toonNoot(f, f === 659 && w > 2.5 ? 1.6 : .5, w, .2));
+$('go').onclick = () => { try { ac = new AudioContext(); toonNoot(784, .5); } catch {} document.documentElement.requestFullscreen?.().catch(() => {}); $('begin').hidden = true; $('go').blur(); };
+
+/* ---------- tekenen: hoogte is altijd 1080 ---------- */
+const cv = $('c'), x = cv.getContext('2d'); let W = 1920, H = 1080, fond, T = 0, winT = 0;
+const zaad = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
+const KL = ['#b3263a', '#1f5a42', '#fff3e8', '#d9604a', '#e9b949', '#6d1a3a'];
+const kleur = id => KL[[...id].reduce((s, c) => s + c.charCodeAt(0), 0) % KL.length];
+function maat() {
+  const k = Math.min(1, 1080 / innerHeight) * Math.min(devicePixelRatio, 1080 / innerHeight > 1 ? 1.5 : 1);
+  cv.width = innerWidth * k; cv.height = innerHeight * k; W = H * innerWidth / innerHeight; tekenFond();
+}
+function heuvel(c, y, amp, len, f, kl) { c.fillStyle = kl; c.beginPath(); c.moveTo(0, H); for (let i = 0; i <= W + 20; i += 20) c.lineTo(i, y + Math.sin(i / len + f) * amp + Math.sin(i / len * 2.3 + f) * amp * .35); c.lineTo(W + 20, H); c.fill(); }
+function spar(c, px, py, h, kl) { c.fillStyle = kl; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(px, py - h + i * h * .24); c.lineTo(px + h * (.16 + i * .06), py - h * .5 + i * h * .22); c.lineTo(px - h * (.16 + i * .06), py - h * .5 + i * h * .22); c.fill(); } }
+function tekenFond() {
+  fond = document.createElement('canvas'); fond.width = cv.width; fond.height = cv.height;
+  const c = fond.getContext('2d'), r = zaad(77); c.scale(cv.height / H, cv.height / H);
+  const g = c.createLinearGradient(0, 0, 0, 760); g.addColorStop(0, '#2b0815'); g.addColorStop(.5, '#6a1a2c'); g.addColorStop(.85, '#c04f43'); g.addColorStop(1, '#ec9a6b'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  c.fillStyle = '#fff3e8'; for (let i = 0; i < 130; i++) { c.globalAlpha = .2 + r() * .6; c.beginPath(); c.arc(r() * W, r() * 430, .8 + r() * 1.7, 0, TAU); c.fill(); } c.globalAlpha = 1;
+  c.fillStyle = '#ffe9c9'; c.beginPath(); c.arc(W * .94, 130, 52, 0, TAU); c.fill();
+  heuvel(c, 690, 38, 260, 1, '#a4454a'); for (let i = 0; i < 26; i++) spar(c, r() * W, 710 + r() * 20, 50 + r() * 50, '#7c2b3c');
+  heuvel(c, 760, 26, 330, 3, '#e8b3a4');
+  for (let i = 0; i < 9; i++) { // dorpje
+    const px = W * (.04 + i * .115) + r() * 40, b = 62 + r() * 44, h = 46 + r() * 30, y = 790 + r() * 14;
+    c.fillStyle = ['#7a2436', '#8f3a3a', '#5c1a30'][i % 3]; c.fillRect(px, y - h, b, h);
+    c.beginPath(); c.moveTo(px - 10, y - h); c.lineTo(px + b / 2, y - h - 44); c.lineTo(px + b + 10, y - h); c.fillStyle = '#fff3e8'; c.fill();
+    c.fillStyle = '#ffd36b'; for (let j = 0; j < 2; j++) c.fillRect(px + b * (.2 + j * .38), y - h + 14, b * .22, 18);
+    if (i % 3 === 1) spar(c, px + b + 34, y + 6, 100, '#1f4a3c');
+  }
+  heuvel(c, 850, 22, 420, 5, '#f6d9cb'); heuvel(c, 935, 16, 520, 2, '#fff3e8');
+}
+const vlok = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random() * H, r: 1.5 + Math.random() * 4, v: 30 + Math.random() * 60, f: Math.random() * 6 }));
+let deeltjes = [];
+function sterren(px, py, n, v = 520) { for (let i = 0; i < n; i++) { const a = rnd(TAU), s = v * (.3 + rnd(.8)); deeltjes.push({ x: px, y: py, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 150, l: 1.2 + rnd(1.4), k: kies(['#ffd36b', '#fff3e8', '#d9604a', '#2f8a63']), r: 5 + rnd(11), d: rnd(6) }); } }
+function feest() { for (let i = 0; i < 6; i++) setTimeout(() => sterren(W * (.45 + rnd(.5)), 150 + rnd(380), 45), i * 380); }
+function ster(px, py, r, d, kl) { x.fillStyle = kl; x.beginPath(); for (let i = 0; i < 10; i++) { const a = d + i * TAU / 10 - TAU / 4, q = i % 2 ? r * .45 : r; x.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q); } x.fill(); }
+function gezicht(id, px, py, r, rand = '#fff3e8', dik = 5) {
+  x.save(); x.translate(px, py); x.beginPath(); x.arc(0, 0, r + dik, 0, TAU); x.fillStyle = rand; x.fill();
+  x.beginPath(); x.arc(0, 0, r, 0, TAU);
+  if (beeld[id]) { x.clip(); x.drawImage(beeld[id], -r, -r, r * 2, r * 2); }
+  else { const k = kleur(id); x.fillStyle = k; x.fill(); x.fillStyle = k === '#fff3e8' || k === '#e9b949' ? '#28070f' : '#fff3e8'; x.font = `${r * 1.05}px Titel,serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((sp(id)?.naam || '?')[0].toUpperCase(), 0, r * .06); }
+  x.restore();
+}
+function muts(px, py, r) {
+  x.save(); x.translate(px, py); x.rotate(-.12); x.fillStyle = '#c8283c'; x.beginPath(); x.moveTo(-r * .95, -r * .55); x.quadraticCurveTo(-r * .3, -r * 2, r * .3 - r * 1.5, -r * 1.75); x.quadraticCurveTo(r * .5, -r * 2.3, r * .95, -r * .55); x.fill();
+  x.fillStyle = '#fff3e8'; x.beginPath(); x.roundRect(-r * 1.08, -r * .82, r * 2.16, r * .42, r * .2); x.fill(); x.beginPath(); x.arc(-r * 1.2, -r * 1.7, r * .26, 0, TAU); x.fill(); x.restore();
+}
+function naam(t, px, py, m = 26, kl = '#28070f', max = 170) { x.font = `700 ${m}px Tekst,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; const b = Math.min(max, x.measureText(t).width) + m; x.fillStyle = '#fff3e8'; x.beginPath(); x.roundRect(px - b / 2, py - m * .72, b, m * 1.44, m * .72); x.fill(); x.fillStyle = kl; x.fillText(t, px, py + 1, max); }
+
+/* kerstboom */
+let boom = null;
+function boomPlek(n) {
+  let r = 1; while (r * (r + 1) / 2 < n) r++;
+  const rij = Array.from({ length: r }, (_, i) => i + 1); let te = r * (r + 1) / 2 - n;
+  for (let i = r - 1; te > 0; i = i ? i - 1 : r - 1) if (rij[i] > 1) { rij[i]--; te--; } else if (rij.every(v => v <= 1)) { rij.shift(); te--; }
+  const m = rij.length, uit = [], R = klem(330 / (m + 1), 40, 72);
+  rij.forEach((k, i) => { const f = m === 1 ? .6 : .2 + i * .72 / (m - 1), y = 215 + f * 640, b = 90 + f * 420; for (let j = 0; j < k; j++) uit.push([k === 1 ? (i % 2 ? 26 : -20) * (m > 1) : -b / 2 + b * j / (k - 1), y + (j % 2) * 12]); });
+  return { uit, R };
+}
+function tekenBoom(cx, wie, aan) {
+  const y0 = 120, licht = zaad(9);
+  x.fillStyle = '#5a2a22'; x.fillRect(cx - 34, 900, 68, 80);
+  x.fillStyle = 'rgb(120 40 50/.22)'; x.beginPath(); x.ellipse(cx, 985, 330, 26, 0, 0, TAU); x.fill();
+  for (let i = 4; i >= 0; i--) {
+    const t = y0 + i * 135, b = t + 260, w = 145 + i * 58;
+    x.beginPath(); x.moveTo(cx, t); x.quadraticCurveTo(cx + w * .35, t + 170, cx + w, b);
+    for (let j = 0; j < 6; j++) { const a = cx + w - w * 2 * (j + .5) / 6, e = cx + w - w * 2 * (j + 1) / 6; x.quadraticCurveTo(a, b + 44, e, b + (j === 5 ? 0 : 12)); }
+    x.quadraticCurveTo(cx - w * .35, t + 170, cx, t); x.fillStyle = ['#2b7153', '#26684b', '#225e44', '#1e553d', '#1a4b36'][i]; x.fill();
+    x.strokeStyle = '#fff3e8'; x.globalAlpha = .85; x.lineWidth = 7; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx + w * .97, b + 2); for (let j = 0; j < 2; j++) { const a = cx + w - w * 2 * (j + .5) / 6, e = cx + w - w * 2 * (j + 1) / 6; x.quadraticCurveTo(a, b + 42, e, b + 11); } x.stroke(); x.globalAlpha = 1;
+  }
+  for (let i = 0; i < 64; i++) { const f = licht(), px = cx + (licht() - .5) * (90 + f * 560), py = 210 + f * 690, a = .35 + .65 * Math.abs(Math.sin(T * 1.6 + i * 1.7)); x.globalAlpha = a; x.fillStyle = ['#ffd36b', '#ff8d6b', '#fff3e8'][i % 3]; x.beginPath(); x.arc(px, py, 5, 0, TAU); x.fill(); } x.globalAlpha = 1;
+  ster(cx, 112, 58 + Math.sin(T * 2) * 3, 0, '#ffd36b');
+  const { uit, R } = boomPlek(Math.max(1, wie.length));
+  wie.forEach((id, i) => {
+    const [dx, py] = uit[i], px = cx + dx + Math.sin(T * 1.1 + i) * 3, op = id === aan, r = R * (op ? 1.2 : 1);
+    if (op) { const g = x.createRadialGradient(px, py, r, px, py, r * 2.3); g.addColorStop(0, 'rgb(255 211 107/.9)'); g.addColorStop(1, 'rgb(255 211 107/0)'); x.fillStyle = g; x.beginPath(); x.arc(px, py, r * 2.3, 0, TAU); x.fill(); }
+    x.fillStyle = '#e9b949'; x.fillRect(px - 8, py - r - 20, 16, 18);
+    x.globalAlpha = boom && !op ? .72 : 1; gezicht(id, px, py, r, op ? '#ffd36b' : '#fff3e8', op ? 9 : 5); x.globalAlpha = 1;
+  });
+  wie.forEach((id, i) => { if (!boom || id === aan) naam(sp(id)?.naam || '', cx + uit[i][0], uit[i][1] + R * (boom ? 1.2 : 1) + 10, R * .36, '#28070f', R * 2.1); });
+  if (boom) boomStap(cx, uit);
+}
+function startBoom(p, kracht) {
+  const ids = p.map(q => q.id), w = kies(ids), n = 16 + Math.round(kracht * 14), rij = [w];
+  while (rij.length < n) { const o = ids.filter(i => i !== rij[0]); rij.unshift(kies(o)); }
+  boom = { ids, rij, i: 0, tot: T + .1 };
+}
+function boomStap(cx, uit) {
+  if (T < boom.tot) return;
+  if (boom.i >= boom.rij.length - 1) { if (!boom.klaar) { boom.klaar = 1; boom.tot = T + 1.3; const j = boom.ids.indexOf(boom.rij.at(-1)); sterren(cx + uit[j][0], uit[j][1], 60); toonNoot(1318, 1); } else wint(boom.rij.at(-1)); return; }
+  boom.i++; boom.tot = T + .07 + .6 * (boom.i / boom.rij.length) ** 4; toonNoot(620 + (boom.i % 5) * 90, .14, 0, .1);
+}
+
+/* rad */
+let rad = { h: 0, vak: [] };
+const radVakken = p => { const v = []; if (p.length) while (v.length < 8 || v.length % p.length) v.push(p[v.length % p.length].id); return v; };
+function startRad(p, kracht) {
+  const vak = radVakken(p), w = kies(p).id, s = TAU / vak.length, idx = kies(vak.map((v, i) => v === w ? i : -1).filter(i => i >= 0));
+  const van = rad.h % TAU, doel = -(idx * s) + (rnd(.76) - .38) * s, draai = 5 + Math.round(kracht * 5);
+  rad = { vak, van, naar: doel + TAU * (draai + 1), h: van, t0: T, duur: 5 + kracht * 3, w, s };
+}
+function tekenRad(cx, cy, vak) {
+  const R = 405, s = TAU / Math.max(1, vak.length), bezig = S.fase === 'bezig' && rad.w;
+  if (bezig) {
+    const f = klem((T - rad.t0) / rad.duur, 0, 1), oud = Math.floor(rad.h / s + .5); rad.h = rad.van + (rad.naar - rad.van) * (1 - (1 - f) ** 3.4);
+    if (Math.floor(rad.h / s + .5) !== oud) { rad.tik = T; toonNoot(880, .05, 0, .09, 'square'); }
+    if (f >= 1 && T > rad.t0 + rad.duur + .9) { const w = rad.w; rad.w = null; wint(w); return; }
+  } else rad.h += .0012;
+  x.fillStyle = '#5a2a22'; x.beginPath(); x.moveTo(cx - 60, cy); x.lineTo(cx - 190, 1010); x.lineTo(cx - 130, 1010); x.lineTo(cx, cy + 180); x.lineTo(cx + 130, 1010); x.lineTo(cx + 190, 1010); x.lineTo(cx + 60, cy); x.fill();
+  x.fillStyle = '#1f5a42'; x.beginPath(); x.arc(cx, cy, R + 44, 0, TAU); x.fill();
+  for (let i = 0; i < 60; i++) { const a = i * TAU / 60; x.fillStyle = i % 2 ? '#2b7153' : '#184735'; x.save(); x.translate(cx + Math.cos(a) * (R + 38), cy + Math.sin(a) * (R + 38)); x.rotate(a + .5); x.beginPath(); x.ellipse(0, 0, 30, 11, 0, 0, TAU); x.fill(); x.restore(); }
+  for (let i = 0; i < 20; i++) { const a = i * TAU / 20; x.fillStyle = (i + Math.floor(T * (bezig ? 8 : 1.5))) % 2 ? '#ffd36b' : '#c8283c'; x.beginPath(); x.arc(cx + Math.cos(a) * (R + 34), cy + Math.sin(a) * (R + 34), 11, 0, TAU); x.fill(); }
+  x.save(); x.translate(cx, cy); x.rotate(rad.h);
+  const vk = ['#b3263a', '#fff3e8', '#26684b', '#e9b949'], r = Math.min(74, s * R * .3);
+  vak.forEach((id, i) => {
+    x.save(); x.rotate(i * s); let k = vk[i % 4]; if (i === vak.length - 1 && k === vk[0]) k = vk[2];
+    x.fillStyle = k; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, R, -TAU / 4 - s / 2, -TAU / 4 + s / 2); x.fill();
+    gezicht(id, 0, -R + r + 26, r); x.fillStyle = k === '#fff3e8' || k === '#e9b949' ? '#28070f' : '#fff3e8'; x.font = `700 ${Math.min(30, r * .46)}px Tekst,sans-serif`; x.textAlign = 'center'; x.fillText(sp(id)?.naam || '', 0, -R + r * 2 + 62, (R - r * 2 - 62) * s * .85); x.restore();
+  });
+  x.restore();
+  x.fillStyle = '#c8283c'; x.beginPath(); x.arc(cx, cy, 62, 0, TAU); x.fill(); ster(cx, cy, 44, T * .3, '#ffd36b');
+  x.save(); x.translate(cx, cy - R - 58); x.rotate(-.35 * Math.max(0, 1 - (T - (rad.tik || -9)) * 9)); x.fillStyle = '#fff3e8'; x.strokeStyle = '#28070f'; x.lineWidth = 6; x.beginPath(); x.moveTo(-34, -22); x.lineTo(34, -22); x.lineTo(0, 78); x.closePath(); x.stroke(); x.fill(); x.restore();
+}
+
+/* sleerace */
+let race = null;
+function maakRace(p) { race = p.map((q, i) => ({ id: q.id, p: 0, f: rnd(20), g: rnd(20), tempo: 0, boost: .4, val: 0, i })); }
+function rendier(px, py, k, fase, loopt) {
+  x.save(); x.translate(px, py); x.scale(k, k); x.strokeStyle = '#6b3a28'; x.lineCap = 'round'; x.lineWidth = 9;
+  [[-34, 0], [-22, 2.6], [26, 1.4], [38, 4]].forEach(([bx, f]) => { const a = loopt ? Math.sin(fase + f) * .7 : 0; x.beginPath(); x.moveTo(bx, 0); x.lineTo(bx + Math.sin(a) * 24, 22); x.lineTo(bx + Math.sin(a) * 34 - 5, 48); x.stroke(); });
+  x.fillStyle = '#8a4b31'; x.beginPath(); x.ellipse(0, -8, 52, 25, 0, 0, TAU); x.fill();
+  x.lineWidth = 22; x.strokeStyle = '#8a4b31'; x.beginPath(); x.moveTo(38, -16); x.lineTo(58, -54); x.stroke();
+  x.beginPath(); x.ellipse(72, -60, 25, 15, .25, 0, TAU); x.fill(); x.fillStyle = '#e2342f'; x.beginPath(); x.arc(95, -55, 8, 0, TAU); x.fill(); x.fillStyle = '#28070f'; x.beginPath(); x.arc(72, -65, 3.5, 0, TAU); x.fill();
+  x.strokeStyle = '#5a2a22'; x.lineWidth = 5; for (const d of [-1, 1]) { x.beginPath(); x.moveTo(58, -72); x.quadraticCurveTo(48 + d * 14, -92, 52 + d * 22, -112); x.moveTo(52 + d * 9, -92); x.lineTo(58 + d * 22, -94); x.stroke(); }
+  x.fillStyle = '#c8283c'; x.fillRect(-14, -34, 26, 34); x.fillStyle = '#fff3e8'; x.beginPath(); x.arc(-54, -14, 9, 0, TAU); x.fill(); x.restore();
+}
+function tekenRace(dt) {
+  const r = race || pot().map((q, i) => ({ id: q.id, p: 0, i, val: 0, boost: 0 })), n = Math.max(1, r.length), top = 330, lh = Math.min(170, 700 / n), y0 = top + (700 - lh * n) / 2, k = lh / 170, loopt = S.fase === 'race';
+  const x0 = 210 * k + 60, x1 = W - 190;
+  x.fillStyle = '#fff3e8'; x.fillRect(0, y0 - 26, W, H); 
+  const gem = race ? race.reduce((s, q) => s + q.p, 0) / n : 0;
+  if (loopt) for (const q of r) {
+    if (q.tikt && T - q.tikT > 1.2) q.tempo = 0;
+    const doel = q.tikt ? q.tempo : .5 + .35 * Math.sin(T * 1.3 + q.g); q.boost += (doel - q.boost) * Math.min(1, dt * 3);
+    if (q.val > 0) { q.val -= dt; } else if (q.p > .12 && q.p < .82 && rnd(1) < .05 * dt) { q.val = .95; toonNoot(180, .4, 0, .2, 'sawtooth'); }
+    const v = (.044 + .018 * (Math.sin(T * .9 + q.f) + Math.sin(T * 2.1 + q.f * 2)) * .6 + .024 * q.boost) * (1 - klem((q.p - gem) * 1.6, -.2, .2)) * (q.val > 0 ? .12 : 1); q.p += v * dt;
+  }
+  const fx = x1; for (let j = 0; j < 2 * Math.ceil((lh * n + 10) / 26); j++) { x.fillStyle = (j + (j >> 1)) % 2 ? '#28070f' : '#fff'; x.fillRect(fx + (j % 2) * 26, y0 - 10 + (j >> 1) * 26, 26, 26); }
+  for (const q of r) {
+    const y = y0 + (q.i + 1) * lh - 22 * k, px = x0 + (x1 - x0) * Math.min(1, q.p) - 90 * k;
+    x.strokeStyle = '#ecc7b9'; x.lineWidth = 5 * k; x.beginPath(); x.moveTo(0, y + 5); x.lineTo(px - 40 * k, y + 5); x.stroke();
+    if (q.i) { x.strokeStyle = '#f3d6ca'; x.lineWidth = 2; x.setLineDash([18, 22]); x.beginPath(); x.moveTo(0, y0 + q.i * lh); x.lineTo(W, y0 + q.i * lh); x.stroke(); x.setLineDash([]); }
+    const hop = loopt ? Math.abs(Math.sin(T * 9 + q.i)) * 5 * k : 0;
+    x.strokeStyle = '#28070f'; x.lineWidth = 3 * k; x.beginPath(); x.moveTo(px + 60 * k, y - 34 * k); x.lineTo(px + 170 * k, y - 48 * k); x.stroke();
+    rendier(px + 175 * k, y - 48 * k - hop, k * .95, T * 14 + q.i, loopt);
+    x.save(); x.translate(px, y - 40 * k); if (q.val > 0) { x.rotate(-(1 - q.val / .95) * TAU); x.translate(0, -30 * k * Math.sin((1 - q.val / .95) * Math.PI)); } x.translate(0, 40 * k - hop * .5);
+    x.strokeStyle = '#e9b949'; x.lineWidth = 8 * k; x.beginPath(); x.moveTo(-70 * k, -4 * k); x.lineTo(58 * k, -4 * k); x.quadraticCurveTo(88 * k, -6 * k, 80 * k, -34 * k); x.stroke();
+    x.fillStyle = kleur(q.id) === '#fff3e8' ? '#b3263a' : kleur(q.id); x.beginPath(); x.moveTo(-76 * k, -78 * k); x.quadraticCurveTo(-60 * k, -44 * k, 0, -46 * k); x.quadraticCurveTo(50 * k, -46 * k, 62 * k, -64 * k); x.quadraticCurveTo(66 * k, -16 * k, 34 * k, -14 * k); x.lineTo(-50 * k, -14 * k); x.quadraticCurveTo(-84 * k, -30 * k, -76 * k, -78 * k); x.fill();
+    gezicht(q.id, -8 * k, -84 * k, 46 * k, '#fff3e8', 4 * k); muts(-8 * k, -84 * k, 46 * k); x.restore();
+    if (loopt && Math.random() < .5) deeltjes.push({ x: px - 70 * k, y: y - 4, vx: -90 - Math.random() * 120, vy: -40 - Math.random() * 90, l: .5, k: '#ecc7b9', r: 5 * k + 1, bol: 1 });
+    naam(sp(q.id)?.naam || '', q.p < .6 ? px + 390 * k + 40 : px - 230 * k - 30, y - 60 * k, 24 + 10 * k, '#28070f', 260);
+  }
+  if (loopt) { const w = r.filter(q => q.p >= 1).sort((a, b) => b.p - a.p)[0]; if (w) { sterren(x1, y0 + (w.i + .5) * lh, 80); wint(w.id); } }
+}
+
+/* winnaar */
+function tekenWinnaar(cx) {
+  const t = T - winT, f = klem((t - .35) / .8, 0, 1), e = 1 - (1 - f) ** 3 * Math.cos(f * 7), y = 850, b = 230;
+  x.fillStyle = 'rgb(120 40 50/.22)'; x.beginPath(); x.ellipse(cx, 988, 300, 26, 0, 0, TAU); x.fill();
+  const schud = t < .35 ? Math.sin(t * 70) * 9 : 0;
+  x.save(); x.translate(cx + schud, 0);
+  const g = x.createRadialGradient(0, 480, 60, 0, 480, 560); g.addColorStop(0, `rgb(255 211 107/${.55 * f})`); g.addColorStop(1, 'rgb(255 211 107/0)'); x.fillStyle = g; x.fillRect(-600, -100, 1200, 1200);
+  const v = klem((t - .35) / .9, 0, 1); // deksel vliegt opzij en landt in de sneeuw
+  x.save(); x.translate(400 * v, y - 70 + 175 * v - 620 * v * (1 - v)); x.rotate(v * (TAU + .22)); x.fillStyle = '#c8283c'; x.fillRect(-b * (1 - .35 * v) - 18, -54, b * (1 - .35 * v) * 2 + 36, 56); x.fillStyle = '#e9b949'; x.fillRect(-32, -54, 64, 56);
+  for (const d of [-1, 1]) { x.beginPath(); x.ellipse(d * 48, -80, 54, 26, d * -.45, 0, TAU); x.fill(); } x.restore();
+  if (f > 0) { const py = 850 - 370 * e, r = 60 + 170 * Math.min(1.08, e); gezicht(S.winnaar, 0, py + Math.sin(T * 1.5) * 6, r, '#ffd36b', 14); muts(0, py + Math.sin(T * 1.5) * 6 - r * .28, r * .8); }
+  x.fillStyle = '#b3263a'; x.fillRect(-b, y - 70, b * 2, 200); x.fillStyle = '#8f1c2d'; x.fillRect(-b, y - 70, b * 2, 18); x.fillStyle = '#e9b949'; x.fillRect(-32, y - 70, 64, 200);
+  x.restore();
+}
+
+/* lus */
+let vorige = 0;
+function frame(ms) {
+  const dt = Math.min(.05, (ms - vorige) / 1000 || 0); vorige = ms; T += dt;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(fond, 0, 0); const k = cv.height / H; x.scale(k, k);
+  const cx = W * .7;
+  if (S.fase === 'winnaar' && sp(S.winnaar)) tekenWinnaar(cx);
+  else if (S.fase === 'lobby') tekenBoom(cx, S.spelers.map(p => p.id));
+  else if (S.fase === 'finale') { tekenBoom(cx, S.spelers.map(p => p.id)); if (rnd(1) < dt * .5) sterren(W * rnd(1), 100 + rnd(300), 30); }
+  else if (S.spel === 'slee') tekenRace(dt);
+  else if (S.spel === 'rad') tekenRad(cx, 545, S.fase === 'bezig' ? rad.vak : radVakken(pot()));
+  else tekenBoom(cx, boom ? boom.ids : pot().map(p => p.id), boom ? boom.rij[boom.i] : null);
+  x.fillStyle = '#fffaf5'; for (const v of vlok) { v.y += v.v * dt; if (v.y > H) { v.y = -10; v.x = Math.random(); } x.globalAlpha = .75; x.beginPath(); x.arc(((v.x * W + Math.sin(T * .7 + v.f) * 24) % W + W) % W, v.y, v.r, 0, TAU); x.fill(); } x.globalAlpha = 1;
+  deeltjes = deeltjes.filter(d => (d.l -= dt) > 0); for (const d of deeltjes) { d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 420 * dt; d.vx *= .985; x.globalAlpha = Math.min(1, d.l * 2); if (d.bol) { x.fillStyle = d.k; x.beginPath(); x.arc(d.x, d.y, d.r, 0, TAU); x.fill(); } else ster(d.x, d.y, d.r, d.d + T * 3, d.k); } x.globalAlpha = 1;
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', maat); maat(); toon(); stuurStand();
+document.fonts.load('40px Titel').then(() => document.fonts.load('700 20px Tekst')).finally(() => requestAnimationFrame(frame));
+navigator.wakeLock?.request('screen').catch(() => {});
