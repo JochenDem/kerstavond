@@ -6,22 +6,26 @@ const klem = (v, a, b) => Math.max(a, Math.min(b, v));
 /* ---------- toestand: dit scherm is de baas ---------- */
 const nieuw = () => ({
   code: Array.from({ length: 5 }, () => kies([...'ABCDEFGHJKMNPQRSTUVWXYZ23456789'])).join(''),
-  fase: 'lobby', deel: 'kind', spel: 'boom', opdrachten: true, spelers: [], starter: null, winnaar: null, kaart: null
+  fase: 'lobby', deel: 'kind', spel: 'boom', opdrachten: true, spelers: [], starter: null, winnaar: null, kaart: null, lijst: [], gift: null
 });
 let S, fotos = {};
 try { S = JSON.parse(localStorage.kerst); fotos = JSON.parse(localStorage.kerstFotos || '{}'); } catch {}
 if (!S?.code) S = nieuw();
 if (['bezig', 'aftellen', 'race'].includes(S.fase)) S.fase = 'klaar';
+S.lijst ||= []; S.spelers.forEach(p => p.los ??= p.gekregen);
 const beeld = {};
 const laadFoto = id => { const i = new Image(); i.onload = () => beeld[id] = i; i.src = fotos[id]; };
 Object.keys(fotos).forEach(laadFoto);
 
 const sp = id => S.spelers.find(p => p.id === id);
 const groep = () => S.spelers.filter(p => p.groep === S.deel);
-const rest = p => p.pakjes - p.gekregen;
+// S.lijst: pakjes met gever en ontvanger(s). p.pakjes: losse pakjes zonder gever.
+const open = p => S.lijst.filter(g => !g.weg && g.voor.includes(p.id));
+const rest = p => open(p).length + p.pakjes - p.los;
+const rijtje = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' en ' + a.at(-1);
 // Eerlijk: eerst iedereen één pakje, dan pas een tweede ronde.
 const pot = () => { const g = groep().filter(p => rest(p) > 0), m = Math.min(...g.map(p => p.gekregen)); return g.filter(p => p.gekregen === m); };
-const over = d => S.spelers.filter(p => p.groep === d).reduce((s, p) => s + Math.max(0, rest(p)), 0);
+const over = d => S.lijst.filter(g => !g.weg && sp(g.voor[0])?.groep === d).length + S.spelers.filter(p => p.groep === d).reduce((s, p) => s + Math.max(0, p.pakjes - p.los), 0);
 
 const KAARTEN = {
   kind: ['Doe een rendier na.', 'Lach zoals de Kerstman: ho ho ho!', 'Loop als een pinguïn naar je pakje.', 'Geef iemand een dikke knuffel.',
@@ -35,25 +39,28 @@ const trekKaart = () => { if (!stapel.length || stapel.d !== S.deel) { stapel = 
 
 const lijn = new Lijn(S.code, 'tv', ontvang, ok => $('lijn').hidden = ok);
 const mee = {};
-function stuurStand() { lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, pot: pot().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
+let uit = false; // staat het spel in een nieuwer venster open, dan zwijgt dit venster
+function stuurStand() { if (uit) return; lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, lijst: undefined, metLijst: S.lijst.length > 0, spelers: S.spelers.map(p => ({ ...p, tot: p.gekregen + rest(p) })), pot: pot().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
 function bewaar() {
+  if (uit) return;
   try { localStorage.kerst = JSON.stringify(S); localStorage.kerstFotos = JSON.stringify(fotos); } catch {}
   toon(); stuurStand();
 }
 setInterval(stuurStand, 10000);
 let helloT;
 function ontvang(m) {
+  if (uit) return;
   if (m.pid) mee[m.pid] = Date.now();
   const vrij = !['bezig', 'aftellen', 'race'].includes(S.fase);
   switch (m.t) {
     case 'hallo': clearTimeout(helloT); helloT = setTimeout(stuurStand, 150); return;
     case 'speler': {
-      const p = sp(m.p.id), v = { naam: String(m.p.naam).slice(0, 18), groep: m.p.groep === 'volw' ? 'volw' : 'kind', pakjes: klem(m.p.pakjes | 0, 1, 20) };
-      if (p) Object.assign(p, v); else S.spelers.push({ id: m.p.id, gekregen: 0, ...v });
+      const p = sp(m.p.id), v = { naam: String(m.p.naam).slice(0, 18), groep: m.p.groep === 'volw' ? 'volw' : 'kind', pakjes: klem(m.p.pakjes | 0, 0, 20) };
+      if (p) Object.assign(p, v); else S.spelers.push({ id: m.p.id, gekregen: 0, los: 0, ...v });
       break;
     }
     case 'foto': if (!/^data:image\/jpeg;base64,/.test(m.data)) return; fotos[m.id] = m.data; laadFoto(m.id); break;
-    case 'wis': if (!vrij) return; S.spelers = S.spelers.filter(p => p.id !== m.id); delete fotos[m.id]; delete beeld[m.id]; if (S.starter === m.id) S.starter = null; if (S.winnaar === m.id) { S.winnaar = null; S.fase = 'klaar'; } break;
+    case 'wis': if (!vrij) return; S.spelers = S.spelers.filter(p => p.id !== m.id); S.lijst.forEach(g => g.voor = g.voor.filter(i => i !== m.id)); S.lijst = S.lijst.filter(g => g.voor.length); delete fotos[m.id]; delete beeld[m.id]; if (S.starter === m.id) S.starter = null; if (S.winnaar === m.id) { S.winnaar = null; S.fase = 'klaar'; } break;
     case 'deel': if (!vrij) return; S.deel = m.v; S.starter = null; S.fase = over(m.v) ? 'klaar' : 'finale'; break;
     case 'spel': if (!vrij) return; S.spel = m.v; if (S.fase !== 'winnaar') S.fase = over(S.deel) ? 'klaar' : 'finale'; break;
     case 'opdrachten': S.opdrachten = !!m.v; break;
@@ -62,8 +69,8 @@ function ontvang(m) {
     case 'start': start(m.kracht); return;
     case 'tik': if (race) { const r = race.find(r => r.id === m.pid); if (r) { r.tikt = true; r.tempo = klem(m.n / .5 / 7, 0, 1); r.tikT = T; } } return;
     case 'volgende': volgende(); return;
-    case 'terug': if (S.fase !== 'winnaar' || !sp(S.winnaar)) return; sp(S.winnaar).gekregen--; S.winnaar = null; S.fase = 'klaar'; break;
-    case 'opnieuw': if (!vrij) return; S.spelers.forEach(p => p.gekregen = 0); Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
+    case 'terug': if (S.fase !== 'winnaar' || !sp(S.winnaar)) return; S.gift.voor.forEach(i => sp(i) && sp(i).gekregen--); if (S.gift.id) { const g = S.lijst.find(g => g.id === S.gift.id); if (g) g.weg = false; } else sp(S.winnaar).los--; S.winnaar = null; S.fase = 'klaar'; break;
+    case 'opnieuw': if (!vrij) return; S.spelers.forEach(p => p.gekregen = p.los = 0); S.lijst.forEach(g => g.weg = false); Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
     default: return;
   }
   bewaar();
@@ -80,10 +87,30 @@ function start(kracht) {
 }
 function wint(id) {
   race = null; boom = null;
-  sp(id).gekregen++; S.winnaar = id; S.fase = 'winnaar'; S.kaart = S.opdrachten ? trekKaart() : null; winT = T;
+  const g = kies(open(sp(id)));
+  if (g) g.weg = true; else sp(id).los++;
+  S.gift = g ? { id: g.id, van: g.van, gevers: g.gevers, voor: [...g.voor] } : { id: null, van: '', gevers: [], voor: [id] };
+  S.gift.voor.forEach(i => sp(i).gekregen++); S.winnaar = id; S.fase = 'winnaar'; S.kaart = S.opdrachten ? trekKaart() : null; winT = T;
   melodie(); setTimeout(feest, 500); bewaar();
 }
 addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { if (!$('begin').hidden) return; e.preventDefault(); S.fase === 'winnaar' ? volgende() : start(.6); } if (e.key === 'f') document.documentElement.requestFullscreen?.(); });
+
+/* ---------- pakjeslijst uit een persoonlijke link (#lijst=...) ----------
+   Namen staan zo enkel in die link en in deze browser, niet in de openbare code. */
+function laadLijst() {
+  if (!location.hash.startsWith('#lijst=')) return;
+  try {
+    const L = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(location.hash.slice(7).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+    const zoek = n => S.spelers.find(p => p.naam.trim().toLowerCase() === n.toLowerCase());
+    for (const [naam, groep] of L.s) { const p = zoek(naam); if (p) { p.naam = naam; p.groep = groep; p.pakjes = p.los; } else S.spelers.push({ id: 'l' + Math.random().toString(36).slice(2, 9), naam, groep, pakjes: 0, gekregen: 0, los: 0 }); }
+    const weg = new Set(S.lijst.filter(g => g.weg).map(g => g.id));
+    S.lijst = L.g.flatMap(([van, gevers, voor, n]) => Array.from({ length: n }, (_, i) => { const id = [gevers, voor, i].join('|'); return { id, van, gevers: gevers.map(n => zoek(n).id), voor: voor.map(n => zoek(n).id), weg: weg.has(id) }; }));
+    if (S.fase === 'finale') S.fase = 'klaar';
+  } catch (e) { console.error('Lijst niet gelezen', e); }
+  history.replaceState(0, '', location.pathname); bewaar();
+}
+addEventListener('hashchange', laadLijst);
+try { const bc = new BroadcastChannel('kerst-tv'); bc.onmessage = () => { uit = true; $('begin').hidden = false; $('begin').innerHTML = '<h1>Kerstavond</h1><p>Het spel staat open in een ander venster. Dit venster mag je sluiten.</p>'; }; bc.postMessage(1); } catch {}
 
 /* ---------- tekst ---------- */
 function toon() {
@@ -101,7 +128,7 @@ function toon() {
   } else if (S.fase === 'bezig') h = `<h1>Wie wordt het?</h1>`;
   else if (S.fase === 'aftellen') h = `<h1>Op uw plaatsen</h1>`;
   else if (S.fase === 'race') h = `<h1>Tik, tik, tik!</h1>`;
-  else if (S.fase === 'winnaar') h = `<h1>${esc(sp(S.winnaar)?.naam || '')}!</h1><p>Het volgende pakje is voor jou.</p>${S.kaart ? `<p class="kaart">${esc(S.kaart)}</p>` : ''}`;
+  else if (S.fase === 'winnaar') { const wij = S.gift?.voor.length > 1, v = S.gift?.van; h = `<h1>${esc(rijtje((S.gift?.voor || [S.winnaar]).map(i => sp(i)?.naam || '')))}!</h1><p>${v ? `${wij ? 'Samen een' : 'Een'} pakje van ${esc(v)}.` : 'Het volgende pakje is voor jou.'}</p>${S.kaart ? `<p class="kaart">${esc(S.kaart)}</p>` : ''}`; }
   else { const a = S.deel === 'kind' ? 'volw' : 'kind'; h = over(a) ? `<h1>Alle pakjes uitgedeeld</h1><p>Nu zijn de ${DELEN[a].toLowerCase()} aan de beurt.</p>` : `<h1>Vrolijk kerstfeest!</h1><p>Alle pakjes zijn uitgedeeld. Tijd voor dessert.</p>`; }
   $('tekst').innerHTML = h;
 }
@@ -288,8 +315,10 @@ function tekenWinnaar(cx) {
   const v = klem((t - .35) / .9, 0, 1); // deksel vliegt opzij en landt in de sneeuw
   x.save(); x.translate(400 * v, y - 70 + 175 * v - 620 * v * (1 - v)); x.rotate(v * (TAU + .22)); x.fillStyle = '#c8283c'; x.fillRect(-b * (1 - .35 * v) - 18, -54, b * (1 - .35 * v) * 2 + 36, 56); x.fillStyle = '#e9b949'; x.fillRect(-32, -54, 64, 56);
   for (const d of [-1, 1]) { x.beginPath(); x.ellipse(d * 48, -80, 54, 26, d * -.45, 0, TAU); x.fill(); } x.restore();
-  if (f > 0) { const py = 850 - 370 * e, r = 60 + 170 * Math.min(1.08, e); gezicht(S.winnaar, 0, py + Math.sin(T * 1.5) * 6, r, '#ffd36b', 14); muts(0, py + Math.sin(T * 1.5) * 6 - r * .28, r * .8); }
+  if (f > 0) { const py = 850 - 370 * e, r = 60 + 170 * Math.min(1.08, e); const wie = S.gift?.voor.length ? S.gift.voor : [S.winnaar], m = wie.length, q = m > 1 ? r * .72 : r;
+    wie.forEach((id, i) => { const dx = (i - (m - 1) / 2) * q * 2.15 * f, yy = py + Math.sin(T * 1.5 + i) * 6; gezicht(id, dx, yy, q, '#ffd36b', 14); muts(dx, yy - q * .28, q * .8); }); }
   x.fillStyle = '#b3263a'; x.fillRect(-b, y - 70, b * 2, 200); x.fillStyle = '#8f1c2d'; x.fillRect(-b, y - 70, b * 2, 18); x.fillStyle = '#e9b949'; x.fillRect(-32, y - 70, 64, 200);
+  const gv = S.gift?.gevers || [], z = Math.min(46, 200 / Math.max(1, gv.length)); gv.forEach((id, i) => gezicht(id, (i - (gv.length - 1) / 2) * z * 2.3, y + 40, z));
   x.restore();
 }
 
@@ -309,6 +338,6 @@ function frame(ms) {
   deeltjes = deeltjes.filter(d => (d.l -= dt) > 0); for (const d of deeltjes) { d.x += d.vx * dt; d.y += d.vy * dt; d.vy += 420 * dt; d.vx *= .985; x.globalAlpha = Math.min(1, d.l * 2); if (d.bol) { x.fillStyle = d.k; x.beginPath(); x.arc(d.x, d.y, d.r, 0, TAU); x.fill(); } else ster(d.x, d.y, d.r, d.d + T * 3, d.k); } x.globalAlpha = 1;
   requestAnimationFrame(frame);
 }
-addEventListener('resize', maat); maat(); toon(); stuurStand();
+addEventListener('resize', maat); maat(); laadLijst(); toon(); stuurStand();
 document.fonts.load('40px Titel').then(() => document.fonts.load('700 20px Tekst')).finally(() => requestAnimationFrame(frame));
 navigator.wakeLock?.request('screen').catch(() => {});

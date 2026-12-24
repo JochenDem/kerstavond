@@ -35,7 +35,8 @@ function teken() {
   vulHtml('wieLijst', !S ? '<p>Verbinden met het grote scherm…</p>' : S.spelers.length ? S.spelers.map(p => rij(p, DELEN[p.groep])).join('') : '<p>Er zijn nog geen namen ingevuld. De spelleider doet dat eerst.</p>');
   toon('t-deel', tab === 'deel'); toon('t-spel', tab === 'spel'); druk('#tabs', 't', tab);
   if (!S) return;
-  vulHtml('lijst', S.spelers.map(p => rij(p, `${p.groep === 'kind' ? 'Kind' : 'Volw.'}, ${p.gekregen}/${p.pakjes}${S.metFoto.includes(p.id) ? '' : ', geen foto'}`)).join(''));
+  if (S.metLijst !== teken.ml) { teken.ml = S.metLijst; if (!F.id && !$('naam').value) F.pakjes = S.metLijst ? 0 : 1; vorm(); }
+  vulHtml('lijst', S.spelers.map(p => rij(p, `${p.groep === 'kind' ? 'Kind' : 'Volw.'}, ${p.gekregen}/${p.tot}${S.metFoto.includes(p.id) ? '' : ', geen foto'}`)).join(''));
   druk('#deel', 'v', S.deel); druk('#spel', 'v', S.spel); $('opdr').checked = S.opdrachten;
   const opt = '<option value="">Niemand</option>' + S.spelers.map(p => `<option value="${esc(p.id)}">${esc(p.naam)}</option>`).join('');
   if ($('ik').dataset.o !== opt) { $('ik').innerHTML = opt; $('ik').dataset.o = opt; } $('ik').value = ik.pid || '';
@@ -48,7 +49,7 @@ function teken() {
   else if (f === 'aftellen') { k = 'Maak je klaar'; u = pot ? 'Straks zo snel mogelijk tikken.' : 'Supporteren mag.'; }
   else if (f === 'race') { k = pot ? 'Sneller!' : 'Wie wint de race?'; }
   else if (f === 'bezig') { k = 'Wie wordt het?'; u = 'Kijk naar het grote scherm.'; }
-  else if (f === 'winnaar') { k = S.winnaar === ik.pid ? 'Jij krijgt een pakje!' : naam(S.winnaar) + ' krijgt een pakje'; u = S.kaart || ''; if (S.winnaar === ik.pid && teken.v !== n && !teken.gewonnen) { navigator.vibrate?.([100, 60, 100, 60, 300]); teken.gewonnen = 1; } }
+  else if (f === 'winnaar') { const v = S.gift?.voor || [S.winnaar], ikke = v.includes(ik.pid); k = ikke ? (v.length > 1 ? 'Jullie krijgen een pakje!' : 'Jij krijgt een pakje!') : v.map(naam).join(' en ') + (v.length > 1 ? ' krijgen' : ' krijgt') + ' een pakje'; u = [S.gift?.van && 'Van ' + S.gift.van + '.', S.kaart].filter(Boolean).join(' '); if (ikke && teken.v !== n && !teken.gewonnen) { navigator.vibrate?.([100, 60, 100, 60, 300]); teken.gewonnen = 1; } }
   else { k = 'Alle pakjes uitgedeeld'; u = ik.leider && S.over[S.deel === 'kind' ? 'volw' : 'kind'] ? 'Kies hierboven de andere groep om verder te gaan.' : 'Vrolijk kerstfeest!'; }
   if (f !== 'winnaar') teken.gewonnen = 0;
   $('kop').textContent = k; $('uitleg').textContent = u;
@@ -70,13 +71,13 @@ $('volgende').onclick = () => stuur({ t: 'volgende' }); $('terug').onclick = () 
 let zeker; $('opnieuw').onclick = () => { if (zeker) { clearTimeout(zeker); zeker = 0; $('opnieuw').textContent = 'Alles opnieuw'; stuur({ t: 'opnieuw' }); } else { $('opnieuw').textContent = 'Zeker? Tik nog eens'; zeker = setTimeout(() => { zeker = 0; $('opnieuw').textContent = 'Alles opnieuw'; }, 4000); } };
 
 /* formulier */
-const leeg = () => ({ id: null, groep: 'kind', pakjes: 1, foto: null }); let F = leeg();
+const leeg = () => ({ id: null, groep: 'kind', pakjes: S?.metLijst ? 0 : 1, foto: null }); let F = leeg();
 function vorm() {
-  druk('#groep', 'g', F.groep); $('aantal').textContent = F.pakjes; $('vormT').textContent = F.id ? 'Deelnemer aanpassen' : 'Deelnemer toevoegen'; $('opslaan').textContent = F.id ? 'Bewaren' : 'Toevoegen';
+  druk('#groep', 'g', F.groep); $('aantal').textContent = F.pakjes; $('aantalT').textContent = S?.metLijst ? 'Extra pakjes, buiten de lijst:' : 'Aantal pakjes:'; $('vormT').textContent = F.id ? 'Deelnemer aanpassen' : 'Deelnemer toevoegen'; $('opslaan').textContent = F.id ? 'Bewaren' : 'Toevoegen';
   $('kiesFoto').textContent = F.foto || (F.id && S.metFoto.includes(F.id)) ? 'Andere foto kiezen' : 'Foto kiezen'; toon('bewerk', F.id);
 }
 $('groep').onclick = e => { if (e.target.dataset.g) { F.groep = e.target.dataset.g; vorm(); } };
-$('min').onclick = () => { F.pakjes = Math.max(1, F.pakjes - 1); vorm(); }; $('plus').onclick = () => { F.pakjes = Math.min(20, F.pakjes + 1); vorm(); };
+$('min').onclick = () => { F.pakjes = Math.max(0, F.pakjes - 1); vorm(); }; $('plus').onclick = () => { F.pakjes = Math.min(20, F.pakjes + 1); vorm(); };
 $('stop').onclick = () => { F = leeg(); $('naam').value = ''; vorm(); };
 $('wis').onclick = () => { stuur({ t: 'wis', id: F.id }); $('stop').onclick(); };
 $('lijst').onclick = e => { const b = e.target.closest('.p'); if (!b) return; const p = speler(b.dataset.id); F = { id: p.id, groep: p.groep, pakjes: p.pakjes, foto: null }; $('naam').value = p.naam; vorm(); scrollTo({ top: 0, behavior: 'smooth' }); };
