@@ -141,10 +141,12 @@ function start(kracht) {
   else { S.fase = 'bezig'; S.spel === 'boom' ? startBoom(p, kracht) : startRad(radVakken(p), kracht, i => wint(i.k)); }
   bewaar();
 }
+let geefNr = 0; // een timer van een vorige beurt mag deze beurt niet doen doorspringen
 function toonGever(k) {
+  const nr = ++geefNr;
   S.gever = k; S.fase = 'gever'; gevT = T; trekWeetje(); setTimeout(() => { if (S.fase === 'gever') { sterren(W * .7 - 200, 420, 45); sterren(W * .7 + 200, 420, 45); } }, 350); toonNoot(1046, .9); toonNoot(1318, 1.1, .15); bewaar();
   // Is er maar één mogelijkheid, dan hoeft er geen tweede draai.
-  if (new Set(vanGever().map(g => g.voor.join())).size === 1) setTimeout(() => { if (S.fase === 'gever' && S.gever === k) start(.5); }, S.weetje ? 9000 : 4000);
+  if (new Set(vanGever().map(g => g.voor.join())).size === 1) setTimeout(() => { if (nr === geefNr && S.fase === 'gever' && S.gever === k) start(.5); }, S.weetje ? 9000 : 4000);
 }
 function draaiVoorWie(kracht) {
   const g = vanGever(); if (!g.length) { S.gever = null; S.fase = 'klaar'; return bewaar(); }
