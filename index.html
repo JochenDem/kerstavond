@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Kerstavond, groot scherm</title><link rel="stylesheet" href="stijl.css?v=13">
+<title>Kerstavond, groot scherm</title><link rel="stylesheet" href="stijl.css?v=14">
 <style>
 html,body{height:100%;overflow:hidden}
 canvas{position:fixed;inset:0;width:100%;height:100%}
@@ -17,6 +17,7 @@ body.race #tekst h1{font-size:min(8vh,5vw)}
 #begin{position:fixed;inset:0;display:grid;align-content:center;justify-items:center;gap:4.5vh;text-align:center;background:rgb(40 7 15/.45)}
 #begin h1{font-size:12vh}#begin>p{margin:0;font-size:3vh}body:has(#begin:not([hidden])) #tekst{display:none}
 #delen{display:grid;grid-template-columns:1fr 1fr;gap:3vw;width:86vw}
+#delen.een{grid-template-columns:1fr;width:56vw}#delen.een i{width:11vh;height:11vh}
 #delen button{border:0;border-radius:3vh;padding:4.5vh 2vw;display:grid;justify-items:center;align-content:start;gap:2vh;color:var(--sneeuw);font-size:2.8vh;font-weight:600}
 #delen button:hover{filter:brightness(1.12)}
 #delen .kind{background:#b3263a}#delen .volw{background:var(--den)}
@@ -30,7 +31,7 @@ body.race #tekst h1{font-size:min(8vh,5vw)}
 <canvas id="c"></canvas>
 <div id="tekst" aria-live="polite"></div><div id="tel"></div>
 <div id="lijn" hidden>Geen verbinding met de telefoons, ik probeer opnieuw</div>
-<div id="begin"><h1>Kerstavond</h1><div id="delen"></div><p>Kies een deel om te starten. Zet het geluid van de tv aan.</p></div>
+<div id="begin"><h1>Kerstavond</h1><div id="delen"></div><p id="hint"></p></div>
 <button id="reset">Reset</button>
-<script src="supabase.js"></script><script src="qrcode.js"></script><script src="kern.js?v=13"></script><script src="scherm.js?v=13"></script>
+<script src="supabase.js"></script><script src="qrcode.js"></script><script src="kern.js?v=14"></script><script src="scherm.js?v=14"></script>
 </body></html>

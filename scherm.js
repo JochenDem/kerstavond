@@ -96,7 +96,7 @@ function volgendeUitRij() {
   while (S.rij.length) { const { id, plek } = S.rij.shift(); if (sp(id) && rest(sp(id)) > 0) { S.plek = plek; wint(id); return true; } }
   S.plek = 0; return false;
 }
-function volgende() { if (S.fase !== 'winnaar') return; if (volgendeUitRij()) return; S.starter = S.winnaar; S.winnaar = null; S.fase = over(S.deel) ? 'klaar' : 'finale'; if (S.fase === 'finale') feest(); bewaar(); }
+function volgende() { if (S.fase !== 'winnaar') return; if (volgendeUitRij()) return; S.starter = S.winnaar; S.winnaar = null; S.fase = over(S.deel) ? 'klaar' : 'finale'; if (S.fase === 'finale') { feest(); if (over(S.deel === 'kind' ? 'volw' : 'kind')) $('begin').hidden = false; } bewaar(); }
 function start(kracht) {
   if (S.fase === 'gever') return draaiVoorWie(klem(+kracht || .5, 0, 1));
   if (S.fase !== 'klaar') return;
@@ -205,7 +205,11 @@ function toon() {
 const DEEL = { kind: 'Deel 1: de kinderen', volw: 'Deel 2: de volwassenen' };
 function toonDelen() {
   if (uit || $('begin').hidden) return;
-  $('delen').innerHTML = ['kind', 'volw'].map(d => {
+  // Een afgewerkt deel verdwijnt van de startpagina, zolang het andere nog pakjes heeft.
+  const af = d => !over(d) && S.spelers.some(q => q.groep === d && q.gekregen), alle = ['kind', 'volw'], rest = alle.filter(d => !af(d)), lijst = rest.length ? rest : alle;
+  $('delen').className = lijst.length === 1 ? 'een' : '';
+  $('hint').textContent = lijst.length === 1 ? (lijst[0] === 'volw' ? 'De kinderen zijn klaar. Nu zijn de volwassenen aan de beurt!' : 'De volwassenen zijn klaar. Nu zijn de kinderen aan de beurt!') : 'Kies een deel om te starten. Zet het geluid van de tv aan.';
+  $('delen').innerHTML = lijst.map(d => {
     const p = S.spelers.filter(q => q.groep === d), n = over(d), gedaan = p.some(q => q.gekregen);
     return `<button class="${d}" data-deel="${d}"><span class="t">${DEEL[d]}</span><span class="g">${p.map(q => `<i ${fotos[q.id] ? `style="background-image:url(${esc(fotos[q.id])})"` : ''}>${fotos[q.id] ? '' : esc(q.naam[0] || '?')}</i>`).join('')}</span><span>${!p.length ? 'Nog geen deelnemers' : n ? `${gedaan ? 'Nog ' : ''}${n} ${n === 1 ? 'pakje' : 'pakjes'}` : gedaan ? 'Alle pakjes zijn uitgedeeld' : 'Nog geen pakjes'}</span></button>`;
   }).join('');
