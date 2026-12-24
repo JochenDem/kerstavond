@@ -12,8 +12,9 @@ let S, fotos = {};
 try { S = JSON.parse(localStorage.kerst); fotos = JSON.parse(localStorage.kerstFotos || '{}'); } catch {}
 if (!S?.code) S = nieuw();
 if (['bezig', 'aftellen', 'race'].includes(S.fase)) S.fase = 'klaar';
-S.lijst ||= []; S.rij ||= []; if (!S.v9) { S.v9 = 1; S.spel = 'rad'; } S.spelers.forEach(p => p.los ??= p.gekregen);
+S.lijst ||= []; S.rij ||= []; S.spel = 'rad'; S.spelers.forEach(p => p.los ??= p.gekregen);
 const beeld = {}, groot = {}, metMuts = id => S.icoon?.[id] && !S.icoon[id].startsWith('eigen:'); // icoontje draagt zelf al een muts
+let fotosNieuw = false;
 const laadFoto = id => { const i = new Image(); i.onload = () => beeld[id] = i; i.src = fotos[id]; };
 Object.keys(fotos).forEach(laadFoto);
 
@@ -57,7 +58,7 @@ let uit = false; // staat het spel in een nieuwer venster open, dan zwijgt dit v
 function stuurStand() { if (uit) return; lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, lijst: undefined, geverNaam: hoofd(geverNaam()), metLijst: S.lijst.length > 0, spelers: S.spelers.map(p => ({ ...p, tot: p.gekregen + rest(p) })), pot: spelers().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
 function bewaar() {
   if (uit) return;
-  try { localStorage.kerst = JSON.stringify(S); localStorage.kerstFotos = JSON.stringify(fotos); } catch {}
+  try { localStorage.kerst = JSON.stringify(S); if (fotosNieuw) { localStorage.kerstFotos = JSON.stringify(fotos); fotosNieuw = false; } } catch {}
   toon(); stuurStand();
 }
 setInterval(stuurStand, 10000);
@@ -66,6 +67,7 @@ function ontvang(m) {
   if (uit) return;
   if (m.pid) mee[m.pid] = Date.now();
   const vrij = !['bezig', 'aftellen', 'race'].includes(S.fase);
+  if (['start', 'volgende', 'terug'].includes(m.t) && m.f && m.f !== S.fase) return; // andere gsm was eerst
   if (['deel', 'spel', 'speel', 'start'].includes(m.t)) $('begin').hidden = true;
   switch (m.t) {
     case 'hallo': clearTimeout(helloT); helloT = setTimeout(() => { toon(); stuurStand(); }, 150); return;
@@ -74,8 +76,8 @@ function ontvang(m) {
       if (p) Object.assign(p, v); else S.spelers.push({ id: m.p.id, gekregen: 0, los: 0, ...v });
       break;
     }
-    case 'foto': if (!/^data:image\/jpeg;base64,/.test(m.data)) return; fotos[m.id] = m.data; laadFoto(m.id); if (S.icoon?.[m.id]) { S.icoon[m.id] = 'eigen:' + S.icoon[m.id].replace('eigen:', ''); delete groot[m.id]; } break;
-    case 'wis': if (!vrij) return; S.spelers = S.spelers.filter(p => p.id !== m.id); S.lijst.forEach(g => g.voor = g.voor.filter(i => i !== m.id)); S.lijst = S.lijst.filter(g => g.voor.length); delete fotos[m.id]; delete beeld[m.id]; if (S.starter === m.id) S.starter = null; if (S.winnaar === m.id) { S.winnaar = null; S.fase = 'klaar'; } break;
+    case 'foto': if (!/^data:image\/jpeg;base64,/.test(m.data)) return; fotosNieuw = true; fotos[m.id] = m.data; laadFoto(m.id); if (S.icoon?.[m.id]) { S.icoon[m.id] = 'eigen:' + S.icoon[m.id].replace('eigen:', ''); delete groot[m.id]; } break;
+    case 'wis': if (!vrij) return; S.spelers = S.spelers.filter(p => p.id !== m.id); S.lijst.forEach(g => g.voor = g.voor.filter(i => i !== m.id)); S.lijst = S.lijst.filter(g => g.voor.length); fotosNieuw = true; delete fotos[m.id]; delete beeld[m.id]; if (S.starter === m.id) S.starter = null; if (S.winnaar === m.id) { S.winnaar = null; S.fase = 'klaar'; } break;
     case 'deel': if (!vrij) return; if (S.deel !== m.v) S.spel = 'rad'; S.deel = m.v; S.gever = null; S.starter = null; S.rij = []; S.plek = 0; S.fase = over(m.v) ? 'klaar' : 'finale'; break;
     case 'spel': if (!vrij) return; S.spel = m.v; S.gever = null; S.rij = []; if (S.fase !== 'winnaar') S.fase = over(S.deel) ? 'klaar' : 'finale'; break;
     case 'opdrachten': S.opdrachten = !!m.v; break;
@@ -147,7 +149,7 @@ async function laadIconen() {
     const I = await ontsleutel('iconen.txt', k); S.icoon ||= {};
     for (const [n, o] of Object.entries(I)) {
       const p = S.spelers.find(p => p.naam.trim().toLowerCase() === n.toLowerCase()); if (!p || S.icoon[p.id] === 'eigen:' + o.v) continue;
-      if (S.icoon[p.id] !== o.v || !fotos[p.id]) { S.icoon[p.id] = o.v; fotos[p.id] = o.k; laadFoto(p.id); }
+      if (S.icoon[p.id] !== o.v || !fotos[p.id]) { S.icoon[p.id] = o.v; fotosNieuw = true; fotos[p.id] = o.k; laadFoto(p.id); }
       const g = new Image(); g.onload = () => groot[p.id] = g; g.src = o.g;
     }
     bewaar();
@@ -178,13 +180,13 @@ const metTel = () => { const m = groep().filter(p => mee[p.id]); return m.length
 function toon() {
   toonDelen();
   document.body.classList.toggle('race', S.spel === 'slee' && ['klaar', 'aftellen', 'race'].includes(S.fase));
-  const aan = S.starter && sp(S.starter), n = over(S.deel), wie = aan ? esc(aan.naam) + ' mag' : 'De spelleider mag';
+  const aan = S.starter && sp(S.starter), n = over(S.deel), wie = aan ? esc(aan.naam) + ' mag' : 'Jullie mogen';
   const doe = { boom: 'het lichtje laten springen', slee: 'het startschot geven', rad: 'aan het rad draaien' }[S.spel];
   const url = new URL('telefoon.html', location.href).href + '#' + S.code;
   let h = '';
   if (S.fase === 'lobby') {
     const q = qrcode(0, 'M'); q.addData(url); q.make();
-    h = `<h1>${groep().length ? DEEL[S.deel] : 'Wie viert er mee?'}</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met je telefoon en kies je naam. Code: <b>${S.code}</b></p></div><p>${groep().length ? `${groep().length} deelnemers, ${over(S.deel)} pakjes onder de boom. ${metTel()}` : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
+    h = `<h1>${groep().length ? DEEL[S.deel] : 'Wie viert er mee?'}</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met een of meer telefoons om het rad te bedienen. Code: <b>${S.code}</b></p></div><p>${groep().length ? `${groep().length} deelnemers, ${over(S.deel)} pakjes onder de boom. ${metTel()}` : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
   } else if (S.fase === 'gever') {
     const g = S.gever.split('+'), een = new Set(vanGever().map(g => g.voor.join())).size === 1;
     h = `<h1>${esc(hoofd(geverNaam()))} ${g.length > 1 ? 'geven' : 'geeft'}!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>`;

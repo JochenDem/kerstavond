@@ -1,12 +1,11 @@
 const $ = i => document.getElementById(i), toon = (i, v) => $(i).hidden = !v;
-let code = location.hash.slice(1).toUpperCase(), S = null, n = 0, laatst = 0, ik = {}, lijn, tab = 'deel', bezigFoto = false;
+let code = location.hash.slice(1).toUpperCase(), S = null, n = 0, laatst = 0, lijn, instel = false, bezigFoto = false;
 const mini = {};
-const leesIk = () => { try { ik = JSON.parse(localStorage['kerst-' + code]) || {}; } catch { ik = {}; } };
-const zetIk = v => { ik = v; try { localStorage['kerst-' + code] = JSON.stringify(ik); } catch {} teken(); };
-const stuur = m => lijn.stuur({ ...m, pid: ik.pid });
+// Elke gsm is een afstandsbediening. f = de fase die deze gsm zag, zodat twee
+// toestellen die tegelijk drukken nooit per ongeluk een stap overslaan.
+const stuur = m => lijn.stuur({ ...m, f: S?.fase });
 
 function verbind() {
-  leesIk();
   lijn = new Lijn(code, 'tel', m => {
     if (m.t !== 'stand' || m.n < n) return; n = m.n; S = m.S; laatst = Date.now(); teken();
   }, ok => ok && stuur({ t: 'hallo' }));
@@ -25,51 +24,34 @@ const druk = (sel, attr, v) => document.querySelectorAll(sel + ' button').forEac
 // Alleen vervangen als er iets wijzigt, anders kan een tik verloren gaan.
 const vulHtml = (i, h) => { const e = $(i); if (e._h !== h) { e._h = h; e.innerHTML = h; } };
 function teken() {
-  const gekozen = ik.leider || speler(ik.pid);
-  toon('v-code', !code || !lijn); toon('v-uitsnede', bezigFoto);
-  toon('v-wie', lijn && !gekozen && !bezigFoto); toon('v-leider', lijn && ik.leider && !bezigFoto);
-  toon('anders', lijn && gekozen && !bezigFoto);
-  const inSpel = !!S && gekozen && !bezigFoto && (!ik.leider || tab === 'spel');
-  toon('v-actie', inSpel); toon('v-extra', inSpel && ik.leider);
+  toon('v-code', !lijn); toon('v-uitsnede', bezigFoto);
+  toon('v-leider', lijn && S && instel && !bezigFoto); toon('v-actie', lijn && !instel && !bezigFoto); toon('inst', lijn && S && !bezigFoto);
+  $('inst').textContent = instel ? 'Terug naar het spel' : 'Instellingen';
   if (!lijn) return;
-  vulHtml('wieLijst', !S ? '<p>Verbinden met het grote scherm…</p>' : S.spelers.length ? S.spelers.map(p => rij(p, DELEN[p.groep])).join('') : '<p>Er zijn nog geen namen ingevuld. De spelleider doet dat eerst.</p>');
-  toon('t-deel', tab === 'deel'); toon('t-spel', tab === 'spel'); druk('#tabs', 't', tab);
-  if (!S) return;
+  if (!S) { $('kop').textContent = 'Verbinden met het grote scherm…'; $('uitleg').textContent = ''; return; }
   if (S.metLijst !== teken.ml) { teken.ml = S.metLijst; if (!F.id && !$('naam').value) F.pakjes = S.metLijst ? 0 : 1; vorm(); }
   vulHtml('lijst', S.spelers.map(p => rij(p, `${p.groep === 'kind' ? 'Kind' : 'Volw.'}, ${p.gekregen}/${p.tot}${S.metFoto.includes(p.id) ? '' : ', geen foto'}`)).join(''));
-  druk('#deel', 'v', S.deel); druk('#spel', 'v', S.spel); $('opdr').checked = S.opdrachten;
-  const opt = '<option value="">Niemand</option>' + S.spelers.map(p => `<option value="${esc(p.id)}">${esc(p.naam)}</option>`).join('');
-  if ($('ik').dataset.o !== opt) { $('ik').innerHTML = opt; $('ik').dataset.o = opt; } $('ik').value = ik.pid || '';
-  // actie
-  const ander = S.deel === 'kind' ? 'volw' : 'kind', DN = { kind: 'Deel 1: kinderen', volw: 'Deel 2: volwassenen' };
-  const f = S.fase, mij = speler(ik.pid), pot = S.pot.includes(ik.pid), gevers = S.gever?.split('+') || [], start = (f === 'klaar' && S.pot.length > 0 && (ik.leider || S.starter === ik.pid)) || (f === 'gever' && (ik.leider || gevers.includes(ik.pid) || S.starter === ik.pid));
-  const naam = i => speler(i)?.naam || '';
+  druk('#deel', 'v', S.deel); $('opdr').checked = S.opdrachten;
+  const f = S.fase, naam = i => speler(i)?.naam || '', ander = S.deel === 'kind' ? 'volw' : 'kind', DN = { kind: 'Deel 1: kinderen', volw: 'Deel 2: volwassenen' };
+  const draai = (f === 'klaar' && S.pot.length > 0) || f === 'gever', naarAnder = f === 'finale' && S.over[ander] > 0;
   let k = '', u = '';
-  if (f === 'lobby') { k = mij ? `Dag ${mij.naam}!` : 'Iedereen klaar?'; u = ik.leider ? ''  : 'Je bent erbij. Kijk naar het grote scherm.'; }
-  else if (f === 'klaar') { k = !S.pot.length ? 'Nog geen deelnemers' : S.starter ? (S.starter === ik.pid ? 'Jij mag starten' : naam(S.starter) + ' mag starten') : ik.leider ? 'Klaar om te starten' : 'Even wachten'; u = start ? (ik.leider && S.starter && S.starter !== ik.pid ? 'Geef de telefoon door, of start zelf.' : 'Hoe langer je drukt, hoe meer kracht.') : S.pot.length ? 'Kijk naar het grote scherm.' : ''; }
-  else if (f === 'gever') { k = S.geverNaam + (gevers.length > 1 ? ' geven' : ' geeft') + ' een pakje'; u = start ? 'Draai nu voor wie het krijgt.' : 'Voor wie zou het zijn?'; }
-  else if (f === 'aftellen') { k = 'Maak je klaar'; u = pot ? 'Straks zo snel mogelijk tikken.' : 'Supporteren mag.'; }
-  else if (f === 'race') { k = pot ? 'Tik zo snel je kan!' : 'Wie wint de race?'; u = pot && mij ? mij.naam + ', iedereen krijgt straks een pakje.' : ''; }
-  else if (f === 'bezig') { k = 'Wie wordt het?'; u = 'Kijk naar het grote scherm.'; }
-  else if (f === 'winnaar') { const v = S.gift?.voor || [S.winnaar], ikke = v.includes(ik.pid); k = ikke ? (v.length > 1 ? 'Jullie krijgen een pakje!' : 'Jij krijgt een pakje!') : v.map(naam).join(' en ') + (v.length > 1 ? ' krijgen' : ' krijgt') + ' een pakje'; u = [S.gift?.van && 'Van ' + S.gift.van + '.', S.kaart].filter(Boolean).join(' '); if (ikke && teken.v !== n && !teken.gewonnen) { navigator.vibrate?.([100, 60, 100, 60, 300]); teken.gewonnen = 1; } }
-  else { k = 'Alle pakjes uitgedeeld'; u = S.over[ander] ? '' : 'Vrolijk kerstfeest!'; }
-  if (f !== 'winnaar') teken.gewonnen = 0;
+  if (f === 'lobby') { k = 'Klaar om te beginnen?'; u = 'Deze gsm bedient het rad op het grote scherm.'; }
+  else if (f === 'klaar') { k = S.pot.length ? 'Wie geeft?' : 'Nog geen pakjes'; u = S.starter ? naam(S.starter) + ' mag draaien.' : 'Eerste draai.'; }
+  else if (f === 'gever') { k = 'Voor wie?'; u = `${S.geverNaam} ${S.gever.includes('+') ? 'geven' : 'geeft'} een pakje. Tweede draai.`; }
+  else if (f === 'winnaar') { const v = S.gift?.voor || [S.winnaar]; k = v.map(naam).join(' en ') + '!'; u = [S.gift?.van && `${v.length > 1 ? 'Samen een' : 'Een'} pakje van ${S.gift.van}.`, S.kaart].filter(Boolean).join(' '); if (teken.w !== S.winnaar) navigator.vibrate?.([100, 60, 100, 60, 300]); }
+  else if (f === 'finale') { k = 'Alle pakjes uitgedeeld'; u = naarAnder ? '' : 'Vrolijk kerstfeest!'; }
+  else { k = 'Het rad draait'; u = 'Kijk naar het grote scherm.'; }
+  teken.w = f === 'winnaar' ? S.winnaar : null;
   $('kop').textContent = k; $('uitleg').textContent = u;
-  toon('pad', start); toon('schud', start && 'DeviceMotionEvent' in window && !schudt); toon('tikker', (f === 'race' || f === 'aftellen') && pot); $('tikker').disabled = f !== 'race';
-  const naarAnder = f === 'finale' && S.over[ander] > 0; toon('verder', ik.leider && (f === 'lobby' || naarAnder)); $('verder').textContent = 'Start ' + DN[naarAnder ? ander : S.deel]; $('verder').dataset.v = naarAnder ? ander : S.deel;
-  toon('spel', S.deel === 'kind');
-  toon('volgende', ik.leider && f === 'winnaar'); toon('terug', ik.leider && f === 'winnaar');
+  toon('pad', draai); toon('schud', draai && 'DeviceMotionEvent' in window && !schudt);
+  toon('verder', f === 'lobby' || naarAnder); $('verder').textContent = 'Start ' + DN[naarAnder ? ander : S.deel]; $('verder').dataset.v = naarAnder ? ander : S.deel;
+  toon('volgende', f === 'winnaar'); toon('terug', f === 'winnaar');
 }
 
-/* kiezen */
-$('wieLijst').onclick = e => { const b = e.target.closest('.p'); if (b) { zetIk({ pid: b.dataset.id }); stuur({ t: 'hallo' }); scrollTo(0, 0); } };
-$('wordLeider').onclick = () => { zetIk({ leider: true }); scrollTo(0, 0); };
-$('anders').onclick = () => zetIk({});
-$('tabs').onclick = e => { if (e.target.dataset.t) { tab = e.target.dataset.t; teken(); } };
-$('deel').onclick = e => e.target.dataset.v && stuur({ t: 'deel', v: e.target.dataset.v });
-$('spel').onclick = e => e.target.dataset.v && stuur({ t: 'spel', v: e.target.dataset.v });
+/* bediening */
+$('inst').onclick = () => { instel = !instel; teken(); scrollTo(0, 0); };
+$('deel').onclick = e => { if (e.target.dataset.v) { stuur({ t: 'deel', v: e.target.dataset.v }); instel = false; teken(); scrollTo(0, 0); } };
 $('opdr').onchange = e => stuur({ t: 'opdrachten', v: e.target.checked });
-$('ik').onchange = e => zetIk({ leider: true, pid: e.target.value || undefined });
 $('lobby').onclick = () => stuur({ t: 'lobby' });
 $('verder').onclick = e => stuur({ t: 'deel', v: e.currentTarget.dataset.v });
 $('volgende').onclick = () => stuur({ t: 'volgende' }); $('terug').onclick = () => stuur({ t: 'terug' });
@@ -116,13 +98,13 @@ cv.onpointerup = cv.onpointercancel = () => sleep = null;
 const klaar = () => { bezigFoto = false; URL.revokeObjectURL(img.src); teken(); vorm(); };
 $('snijNee').onclick = klaar; $('snijJa').onclick = () => { F.foto = cv.toDataURL('image/jpeg', .82); klaar(); };
 
-/* krachtknop, schudden en tikken */
+/* krachtknop en schudden */
 let van = 0; const kracht = () => { const t = (performance.now() - van) / 1400 % 2; return t > 1 ? 2 - t : t; };
 const vul = document.querySelector('#pad i');
 const lus = () => { if (!van) { vul.style.height = 0; return; } vul.style.height = kracht() * 100 + '%'; requestAnimationFrame(lus); };
 $('pad').onpointerdown = e => { $('pad').setPointerCapture(e.pointerId); van = performance.now(); lus(); };
 $('pad').onpointerup = () => { if (!van) return; const k = kracht(); van = 0; navigator.vibrate?.(40); stuur({ t: 'start', kracht: k }); };
-$('pad').onpointercancel = () => van = 0; $('pad').oncontextmenu = $('tikker').oncontextmenu = e => e.preventDefault();
+$('pad').onpointercancel = () => van = 0; $('pad').oncontextmenu = e => e.preventDefault();
 $('pad').onclick = e => { if (!e.detail) stuur({ t: 'start', kracht: .5 }); };
 let schudt = false, schudT = 0;
 $('schud').onclick = async () => {
@@ -130,8 +112,5 @@ $('schud').onclick = async () => {
   schudt = true; document.querySelector('#pad span').textContent = 'Schud, of houd ingedrukt'; teken();
   addEventListener('devicemotion', e => { const a = e.accelerationIncludingGravity; if (!a || $('pad').offsetParent === null) return; const g = Math.hypot(a.x, a.y, a.z); if (g > 24 && Date.now() - schudT > 2500) { schudT = Date.now(); stuur({ t: 'start', kracht: Math.min(1, (g - 18) / 25) }); } });
 };
-let tikken = 0;
-$('tikker').onpointerdown = () => { if (S.fase !== 'race') return; tikken++; $('tikker').classList.add('a'); setTimeout(() => $('tikker').classList.remove('a'), 60); };
-setInterval(() => { if (tikken && ik.pid) stuur({ t: 'tik', n: tikken }); tikken = 0; }, 500);
 
 vorm(); code ? verbind() : teken();
