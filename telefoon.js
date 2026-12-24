@@ -62,8 +62,8 @@ function teken() {
 }
 
 /* kiezen */
-$('wieLijst').onclick = e => { const b = e.target.closest('.p'); if (b) { zetIk({ pid: b.dataset.id }); stuur({ t: 'hallo' }); } };
-$('wordLeider').onclick = () => zetIk({ leider: true });
+$('wieLijst').onclick = e => { const b = e.target.closest('.p'); if (b) { zetIk({ pid: b.dataset.id }); stuur({ t: 'hallo' }); scrollTo(0, 0); } };
+$('wordLeider').onclick = () => { zetIk({ leider: true }); scrollTo(0, 0); };
 $('anders').onclick = () => zetIk({});
 $('tabs').onclick = e => { if (e.target.dataset.t) { tab = e.target.dataset.t; teken(); } };
 $('deel').onclick = e => e.target.dataset.v && stuur({ t: 'deel', v: e.target.dataset.v });
