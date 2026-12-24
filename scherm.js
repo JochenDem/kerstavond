@@ -43,33 +43,31 @@ const hoofd = t => t.charAt(0).toUpperCase() + t.slice(1);
 const over = d => S.lijst.filter(g => !g.weg && sp(g.voor[0])?.groep === d).length + S.spelers.filter(p => p.groep === d).reduce((s, p) => s + Math.max(0, p.pakjes - p.los), 0);
 
 const KAARTEN = {
-  kind: ['Waggel als een pinguïn naar je pakje.', 'Doe een giraffe na: maak je nek zo lang als je kan!', 'Stamp als een olifant en zwaai met je slurf.', 'Spring als een kangoeroe naar je pakje.',
-    'Galoppeer als een rendier naar je pakje.', 'Sluip als een kat, zonder één geluidje.', 'Loop als een krab: zijwaarts!', 'Kruip als een schildpad, heel, heel traag.',
-    'Brul als een leeuw, zo luid als je kan.', 'Huppel als een konijn en wiebel met je neus.', 'Kwaak en spring als een kikker naar je pakje.', 'Doe een aap na en krab onder je oksels.',
-    'Waggel als een eend en kwaak drie keer.', 'Fladder als een vlinder een rondje om de tafel.', 'Sta als een flamingo op één been en tel tot tien.', 'Stap als een robot: piep, piep, boem!',
-    'Loop als een astronaut op de maan.', 'Sta stil als een sneeuwpop en smelt dan heel langzaam.', 'Dwarrel als een sneeuwvlok naar je pakje.', 'Buik vooruit en lach als de Kerstman: ho ho ho!',
-    'Loop achterstevoren naar je pakje.', 'Dans als een kerstelf tot bij je pakje.', 'Schaats op je sokken naar je pakje.', 'Wandel als een deftige koning of koningin.',
-    'Stap als een cowboy naar je pakje.', 'Doe een kip na en leg een ei.', 'Zwaai met je armen als een inktvis.', 'Loop over een onzichtbaar koord. Niet vallen!'],
-  samen: ['Vorm samen een treintje: tsjoeke tsjoeke tuut!', 'Loop hand in hand als twee pinguïns.', 'Doe samen een olifant na: één de slurf, één de staart.', 'Doe elkaar na als in een spiegel.', 'Spring samen als twee kikkers naar jullie pakje.'],
+  kind: ['Waggel als een pinguïn naar je pakje.', 'Doe een giraffe na: maak je nek zo lang als je kan!', 'Spring als een kangoeroe naar je pakje.', 'Loop als een krab: zijwaarts!',
+    'Doe een aap na en krab onder je oksels.', 'Sta als een flamingo op één been en tel tot tien.', 'Doe een kip na en leg een ei.', 'Zwaai met je armen als een inktvis.',
+    'Stap als een robot: piep, piep, boem!', 'Wandel als een deftige koning of koningin.', 'Stap als een cowboy naar je pakje.', 'Loop achterstevoren naar je pakje.', 'Loop over een onzichtbaar koord. Niet vallen!'],
   volw: ['Zing het refrein van een kerstliedje. De rest beoordeelt.', 'Raad wat erin zit. Mis? Dan help jij straks afruimen.', 'Geef iemand aan tafel een oprecht compliment.',
     'Vertel je ergste kerstcadeau ooit, zonder namen.', 'Open je pakje met één hand.', 'Breng een toost uit in precies vijf woorden.',
     'Kies iemand die je pakje voor jou openmaakt.', 'Praat als de Kerstman tot het volgende pakje.', 'Kijk dolgelukkig, nog vóór je het opent.', 'Vertel je mooiste kerstherinnering in één zin.']
 };
-// Elke opdracht komt één keer, ook na herladen; pas als ze op zijn begint de reeks opnieuw.
+// Eerst alle opdrachten één keer, dan pas opnieuw; en nooit twee keer dezelfde voor één persoon
+// zolang er nog andere zijn. Blijft kloppen na herladen.
 const trekKaart = () => {
+  const wie = S.gift.voor; S.gehad ||= []; S.kreeg ||= {};
+  const had = k => wie.some(i => S.kreeg[i]?.includes(k)), keer = k => S.gehad.filter(g => g === k).length;
   // Eerst de persoonlijke teksten (versleuteld in opdrachten.txt), daarna de algemene.
-  const eigen = S.gift.voor.length === 1 && (S.persoonlijk?.[S.gift.voor[0]] || []).find(k => !(S.gehad || []).includes(k));
-  if (eigen) { (S.gehad ||= []).push(eigen); return eigen; }
-  const soort = S.deel === 'kind' && S.gift.voor.length > 1 ? 'samen' : S.deel; S.gehad ||= [];
-  let vrij = KAARTEN[soort].filter(k => !S.gehad.includes(k));
-  if (!vrij.length) { S.gehad = S.gehad.filter(k => !KAARTEN[soort].includes(k)); vrij = KAARTEN[soort]; }
-  const k = kies(vrij); S.gehad.push(k); return k;
+  let k = wie.length === 1 && (S.persoonlijk?.[wie[0]] || []).find(k => !had(k));
+  if (!k) {
+    const alle = KAARTEN[S.deel], nieuw = alle.filter(k => !had(k)), v = nieuw.length ? nieuw : alle, min = Math.min(...v.map(keer));
+    k = kies(v.filter(k => keer(k) === min && (v.length === 1 || k !== S.gehad.at(-1)))) || kies(v);
+  }
+  S.gehad.push(k); wie.forEach(i => (S.kreeg[i] ||= []).push(k)); return k;
 };
 
 const lijn = new Lijn(S.code, 'tv', ontvang, ok => $('lijn').hidden = ok);
 const mee = {};
 let uit = false; // staat het spel in een nieuwer venster open, dan zwijgt dit venster
-function stuurStand() { if (uit) return; lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, lijst: undefined, persoonlijk: undefined, gehad: undefined, icoon: undefined, geverNaam: hoofd(geverNaam()), metLijst: S.lijst.length > 0, spelers: S.spelers.map(p => ({ ...p, tot: p.gekregen + rest(p) })), pot: spelers().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
+function stuurStand() { if (uit) return; lijn.stuur({ t: 'stand', n: Date.now(), S: { ...S, lijst: undefined, persoonlijk: undefined, gehad: undefined, kreeg: undefined, icoon: undefined, geverNaam: hoofd(geverNaam()), metLijst: S.lijst.length > 0, spelers: S.spelers.map(p => ({ ...p, tot: p.gekregen + rest(p) })), pot: spelers().map(p => p.id), over: { kind: over('kind'), volw: over('volw') }, metFoto: Object.keys(fotos) } }); }
 function bewaar() {
   if (uit) return;
   try { localStorage.kerst = JSON.stringify(S); if (fotosNieuw) { localStorage.kerstFotos = JSON.stringify(fotos); fotosNieuw = false; } } catch {}
@@ -102,7 +100,7 @@ function ontvang(m) {
     case 'tik': if (race) { const r = race.find(r => r.id === m.pid); if (r) { r.tikt = true; r.tempo = klem(m.n / .5 / 7, 0, 1); r.tikT = T; } } return;
     case 'volgende': volgende(); return;
     case 'terug': if (S.fase !== 'winnaar' || !sp(S.winnaar)) return; S.gift.voor.forEach(i => sp(i) && sp(i).gekregen--); if (S.gift.id) { const g = S.lijst.find(g => g.id === S.gift.id); if (g) g.weg = false; } else sp(S.winnaar).los--; S.rij = []; S.plek = 0; S.winnaar = null; S.fase = 'klaar'; break;
-    case 'opnieuw': if (!vrij) return; S.gehad = []; S.spelers.forEach(p => p.gekregen = p.los = 0); S.lijst.forEach(g => g.weg = false); S.rij = []; S.plek = 0; Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
+    case 'opnieuw': if (!vrij) return; S.gehad = []; S.kreeg = {}; S.spelers.forEach(p => p.gekregen = p.los = 0); S.lijst.forEach(g => g.weg = false); S.rij = []; S.plek = 0; Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
     default: return;
   }
   bewaar();
