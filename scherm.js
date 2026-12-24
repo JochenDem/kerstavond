@@ -50,6 +50,22 @@ const KAARTEN = {
     'Vertel je ergste kerstcadeau ooit, zonder namen.', 'Open je pakje met één hand.', 'Breng een toost uit in precies vijf woorden.',
     'Kies iemand die je pakje voor jou openmaakt.', 'Praat als de Kerstman tot het volgende pakje.', 'Kijk dolgelukkig, nog vóór je het opent.', 'Vertel je mooiste kerstherinnering in één zin.']
 };
+// Weetjes: enkel bij de volwassenen, af en toe, terwijl de gevers in beeld staan. Elk één keer.
+const WEETJES = [
+  'het maken van dit spel 3 badkuipen water heeft gekost?',
+  'mannelijke rendieren hun gewei meestal al vóór Kerstmis verliezen? Rudolf was dus wellicht een meisje.',
+  'geiten rechthoekige pupillen hebben?',
+  'Jingle Bells in 1965 als eerste liedje in de ruimte werd gespeeld?',
+  'het woord Kerstmis nergens voorkomt in de tekst van Jingle Bells?',
+  'de ogen van een rendier in de winter van goud naar blauw verkleuren?',
+  'sneeuw eigenlijk niet wit is, maar doorzichtig?'
+];
+function trekWeetje() {
+  S.weetje = null; if (S.deel !== 'volw' || !S.opdrachten) return;
+  S.gezienW ||= []; S.sinds = (S.sinds ?? 1) + 1;
+  const vrij = WEETJES.filter(w => !S.gezienW.includes(w)); if (!vrij.length || S.sinds < 3 || (S.sinds < 5 && rnd(1) < .5)) return;
+  S.weetje = S.gezienW.length ? kies(vrij) : vrij[0]; S.gezienW.push(S.weetje); S.sinds = 0;
+}
 // Eerst alle opdrachten één keer, dan pas opnieuw; en nooit twee keer dezelfde voor één persoon
 // zolang er nog andere zijn. Blijft kloppen na herladen.
 const trekKaart = () => {
@@ -100,7 +116,7 @@ function ontvang(m) {
     case 'tik': if (race) { const r = race.find(r => r.id === m.pid); if (r) { r.tikt = true; r.tempo = klem(m.n / .5 / 7, 0, 1); r.tikT = T; } } return;
     case 'volgende': volgende(); return;
     case 'terug': if (S.fase !== 'winnaar' || !sp(S.winnaar)) return; S.gift.voor.forEach(i => sp(i) && sp(i).gekregen--); if (S.gift.id) { const g = S.lijst.find(g => g.id === S.gift.id); if (g) g.weg = false; } else sp(S.winnaar).los--; S.rij = []; S.plek = 0; S.winnaar = null; S.fase = 'klaar'; break;
-    case 'opnieuw': if (!vrij) return; S.gehad = []; S.kreeg = {}; S.spelers.forEach(p => p.gekregen = p.los = 0); S.lijst.forEach(g => g.weg = false); S.rij = []; S.plek = 0; Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
+    case 'opnieuw': if (!vrij) return; S.gehad = []; S.kreeg = {}; S.gezienW = []; S.sinds = 1; S.weetje = null; S.spelers.forEach(p => p.gekregen = p.los = 0); S.lijst.forEach(g => g.weg = false); S.rij = []; S.plek = 0; Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
     default: return;
   }
   bewaar();
@@ -126,9 +142,9 @@ function start(kracht) {
   bewaar();
 }
 function toonGever(k) {
-  S.gever = k; S.fase = 'gever'; gevT = T; setTimeout(() => { if (S.fase === 'gever') { sterren(W * .7 - 200, 420, 45); sterren(W * .7 + 200, 420, 45); } }, 350); toonNoot(1046, .9); toonNoot(1318, 1.1, .15); bewaar();
+  S.gever = k; S.fase = 'gever'; gevT = T; trekWeetje(); setTimeout(() => { if (S.fase === 'gever') { sterren(W * .7 - 200, 420, 45); sterren(W * .7 + 200, 420, 45); } }, 350); toonNoot(1046, .9); toonNoot(1318, 1.1, .15); bewaar();
   // Is er maar één mogelijkheid, dan hoeft er geen tweede draai.
-  if (new Set(vanGever().map(g => g.voor.join())).size === 1) setTimeout(() => { if (S.fase === 'gever' && S.gever === k) start(.5); }, 4000);
+  if (new Set(vanGever().map(g => g.voor.join())).size === 1) setTimeout(() => { if (S.fase === 'gever' && S.gever === k) start(.5); }, S.weetje ? 9000 : 4000);
 }
 function draaiVoorWie(kracht) {
   const g = vanGever(); if (!g.length) { S.gever = null; S.fase = 'klaar'; return bewaar(); }
@@ -204,7 +220,7 @@ function toon() {
     h = `<h1>${groep().length ? DEEL[S.deel] : 'Wie viert er mee?'}</h1><div class="qr">${q.createSvgTag({ cellSize: 4, margin: 12, scalable: true })}<p>Scan met een of meer telefoons om het rad te bedienen. Code: <b>${S.code}</b></p></div><p>${groep().length ? `${groep().length} deelnemers, ${over(S.deel)} pakjes onder de boom. ${metTel()}` : 'De spelleider vult eerst de namen en foto’s in.'}</p>`;
   } else if (S.fase === 'gever') {
     const g = S.gever.split('+'), een = new Set(vanGever().map(g => g.voor.join())).size === 1;
-    h = `<h1>${esc(hoofd(geverNaam()))} ${g.length > 1 ? 'zijn' : 'is'} de Kerstman!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>`;
+    h = `<h1>${esc(hoofd(geverNaam()))} ${g.length > 1 ? 'zijn' : 'is'} de Kerstman!</h1><p>${een ? 'En dat pakje is voor…' : 'Tweede draai: voor wie is het pakje?'}</p>${S.weetje ? `<p class="kaart">Wist je dat ${esc(S.weetje)}</p>` : ''}`;
   } else if (S.fase === 'klaar') {
     h = !groep().length ? `<h1>${DELEN[S.deel]}</h1><p>Voeg eerst deelnemers toe op de telefoon.</p>`
       : `<h1>${wie} ${doe}</h1><p>${DELEN[S.deel]}, nog ${n} ${n === 1 ? 'pakje' : 'pakjes'} onder de boom.${tweeDraai() ? ' Eerste draai: wie geeft?' : ''}${S.spel === 'slee' ? ' Iedereen rijdt mee en krijgt daarna een pakje. ' + metTel() : ''}</p>`;
