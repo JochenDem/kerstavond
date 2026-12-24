@@ -43,14 +43,25 @@ const hoofd = t => t.charAt(0).toUpperCase() + t.slice(1);
 const over = d => S.lijst.filter(g => !g.weg && sp(g.voor[0])?.groep === d).length + S.spelers.filter(p => p.groep === d).reduce((s, p) => s + Math.max(0, p.pakjes - p.los), 0);
 
 const KAARTEN = {
-  kind: ['Doe een rendier na.', 'Lach zoals de Kerstman: ho ho ho!', 'Loop als een pinguïn naar je pakje.', 'Geef iemand een dikke knuffel.',
-    'Zing een stukje van een kerstliedje.', 'Schud aan je pakje en raad wat erin zit.', 'Draai drie keer rond als een sneeuwvlok.', 'Sta tien tellen stil als een sneeuwpop.'],
+  kind: ['Waggel als een pinguïn naar je pakje.', 'Doe een giraffe na: maak je nek zo lang als je kan!', 'Stamp als een olifant en zwaai met je slurf.', 'Spring als een kangoeroe naar je pakje.',
+    'Galoppeer als een rendier naar je pakje.', 'Sluip als een kat, zonder één geluidje.', 'Loop als een krab: zijwaarts!', 'Kruip als een schildpad, heel, heel traag.',
+    'Brul als een leeuw, zo luid als je kan.', 'Huppel als een konijn en wiebel met je neus.', 'Kwaak en spring als een kikker naar je pakje.', 'Doe een aap na en krab onder je oksels.',
+    'Waggel als een eend en kwaak drie keer.', 'Fladder als een vlinder een rondje om de tafel.', 'Sta als een flamingo op één been en tel tot tien.', 'Stap als een robot: piep, piep, boem!',
+    'Loop als een astronaut op de maan.', 'Sta stil als een sneeuwpop en smelt dan heel langzaam.', 'Dwarrel als een sneeuwvlok naar je pakje.', 'Buik vooruit en lach als de Kerstman: ho ho ho!',
+    'Loop achterstevoren naar je pakje.', 'Dans als een kerstelf tot bij je pakje.', 'Schaats op je sokken naar je pakje.', 'Wandel als een deftige koning of koningin.',
+    'Stap als een cowboy naar je pakje.', 'Doe een kip na en leg een ei.', 'Zwaai met je armen als een inktvis.', 'Loop over een onzichtbaar koord. Niet vallen!'],
+  samen: ['Vorm samen een treintje: tsjoeke tsjoeke tuut!', 'Loop hand in hand als twee pinguïns.', 'Doe samen een olifant na: één de slurf, één de staart.', 'Doe elkaar na als in een spiegel.', 'Spring samen als twee kikkers naar jullie pakje.'],
   volw: ['Zing het refrein van een kerstliedje. De rest beoordeelt.', 'Raad wat erin zit. Mis? Dan schenk jij de volgende ronde in.', 'Geef iemand aan tafel een oprecht compliment.',
     'Vertel je ergste kerstcadeau ooit, zonder namen.', 'Open je pakje met één hand.', 'Breng een toost uit in precies vijf woorden.',
     'Kies iemand die je pakje voor jou openmaakt.', 'Praat als de Kerstman tot het volgende pakje.', 'Kijk dolgelukkig, nog vóór je het opent.', 'Vertel je mooiste kerstherinnering in één zin.']
 };
-let stapel = [];
-const trekKaart = () => { if (!stapel.length || stapel.d !== S.deel) { stapel = KAARTEN[S.deel].map(k => [rnd(1), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]); stapel.d = S.deel; } return stapel.pop(); };
+// Elke opdracht komt één keer, ook na herladen; pas als ze op zijn begint de reeks opnieuw.
+const trekKaart = () => {
+  const soort = S.deel === 'kind' && S.gift.voor.length > 1 ? 'samen' : S.deel; S.gehad ||= [];
+  let vrij = KAARTEN[soort].filter(k => !S.gehad.includes(k));
+  if (!vrij.length) { S.gehad = S.gehad.filter(k => !KAARTEN[soort].includes(k)); vrij = KAARTEN[soort]; }
+  const k = kies(vrij); S.gehad.push(k); return k;
+};
 
 const lijn = new Lijn(S.code, 'tv', ontvang, ok => $('lijn').hidden = ok);
 const mee = {};
@@ -88,7 +99,7 @@ function ontvang(m) {
     case 'tik': if (race) { const r = race.find(r => r.id === m.pid); if (r) { r.tikt = true; r.tempo = klem(m.n / .5 / 7, 0, 1); r.tikT = T; } } return;
     case 'volgende': volgende(); return;
     case 'terug': if (S.fase !== 'winnaar' || !sp(S.winnaar)) return; S.gift.voor.forEach(i => sp(i) && sp(i).gekregen--); if (S.gift.id) { const g = S.lijst.find(g => g.id === S.gift.id); if (g) g.weg = false; } else sp(S.winnaar).los--; S.rij = []; S.plek = 0; S.winnaar = null; S.fase = 'klaar'; break;
-    case 'opnieuw': if (!vrij) return; S.spelers.forEach(p => p.gekregen = p.los = 0); S.lijst.forEach(g => g.weg = false); S.rij = []; S.plek = 0; Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
+    case 'opnieuw': if (!vrij) return; S.gehad = []; S.spelers.forEach(p => p.gekregen = p.los = 0); S.lijst.forEach(g => g.weg = false); S.rij = []; S.plek = 0; Object.assign(S, { fase: 'lobby', starter: null, winnaar: null }); break;
     default: return;
   }
   bewaar();
