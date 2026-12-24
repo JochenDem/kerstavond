@@ -216,6 +216,17 @@ function naarDeel(d) {
   if (S.fase === 'lobby' && S.spelers.some(p => p.gekregen && p.groep === d)) S.fase = over(d) ? 'klaar' : 'finale';
 }
 
+/* Reset: alle pakjes terug onder de boom, namen en tekeningen blijven. Twee klikken nodig. */
+let resetT = 0;
+const resetUit = () => { clearTimeout(resetT); resetT = 0; $('reset').textContent = 'Reset'; $('reset').className = ''; };
+$('reset').onclick = e => {
+  e.currentTarget.blur(); if (uit) return;
+  if (!resetT) { $('reset').textContent = 'Zeker? Klik nog eens, alles begint opnieuw'; $('reset').className = 'z'; resetT = setTimeout(resetUit, 4000); return; }
+  resetUit(); rad.w = null; race = null; boom = null; deeltjes = []; $('tel').textContent = '';
+  S.fase = 'klaar'; ontvang({ t: 'opnieuw' }); Object.assign(S, { deel: 'kind', gever: null, kaart: null, gift: null });
+  $('begin').hidden = false; bewaar();
+};
+
 /* ---------- geluid ---------- */
 let ac;
 function toonNoot(f, d = .12, wanneer = 0, vol = .16, type = 'triangle') {
