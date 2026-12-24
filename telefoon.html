@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,viewport-fit=cover">
-<title>Kerstavond, telefoon</title><meta name="theme-color" content="#3a0f1d"><link rel="stylesheet" href="stijl.css?v=6">
+<title>Kerstavond, telefoon</title><meta name="theme-color" content="#3a0f1d"><link rel="stylesheet" href="stijl.css?v=7">
 <style>
 body{min-height:100dvh;padding:calc(18px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));max-width:560px;margin:auto;touch-action:manipulation}
 h1{font-size:36px;overflow-wrap:anywhere}h2{font-size:25px}
@@ -34,15 +34,17 @@ input[type=range]{width:100%;height:44px;accent-color:var(--licht)}
 <section id="v-leider" hidden>
   <div class="seg" id="tabs"><button data-t="deel" aria-pressed="true">Deelnemers</button><button data-t="spel" aria-pressed="false">Spelen</button></div>
   <div id="t-deel" style="display:grid;gap:18px">
+    <div id="hint" hidden style="display:grid;gap:8px"><h2>Iedereen staat er al in</h2><p>Je hoeft niemand toe te voegen. Tik op een naam als je een foto wilt toevoegen. Klaar? Ga dan naar Spelen.</p></div>
     <form class="vorm" id="vorm"><h2 id="vormT">Deelnemer toevoegen</h2>
       <label>Naam<input type="text" id="naam" maxlength="18" autocomplete="off"></label>
       <div class="seg" id="groep"><button type="button" data-g="kind" aria-pressed="true">Kind</button><button type="button" data-g="volw" aria-pressed="false">Volwassene</button></div>
       <div class="rij" style="align-items:center"><span style="flex:2;font-weight:600"><span id="aantalT">Aantal pakjes:</span> <b id="aantal">1</b></span><button type="button" class="k" id="min" aria-label="Minder pakjes">−</button><button type="button" class="k" id="plus" aria-label="Meer pakjes">+</button></div>
       <button type="button" class="k" id="kiesFoto">Foto kiezen</button><input type="file" id="bestand" accept="image/*" hidden>
       <button class="k g" id="opslaan">Toevoegen</button>
-      <div class="rij" id="bewerk" hidden><button type="button" class="k n" id="stop">Annuleren</button><button type="button" class="k n" id="wis">Verwijderen</button></div>
+      <div class="rij" id="bewerk" hidden><button type="button" class="k n" id="stop">Sluiten</button><button type="button" class="k n" id="wis">Verwijderen</button></div>
     </form>
     <div class="lijst" id="lijst"></div>
+    <button class="k n" id="nieuw" hidden>Er ontbreekt iemand, toevoegen</button>
   </div>
   <div id="t-spel" style="display:grid;gap:18px" hidden>
     <div class="seg" id="deel"><button data-v="kind">Deel 1: kinderen</button><button data-v="volw">Deel 2: volwassenen</button></div>
@@ -64,4 +66,4 @@ input[type=range]{width:100%;height:44px;accent-color:var(--licht)}
   <div class="rij"><button class="k" id="lobby">Toon QR-code</button><button class="k" id="opnieuw">Alles opnieuw</button></div>
 </section>
 <button class="k n" id="anders" hidden style="margin-top:22px">Iemand anders kiezen</button>
-<script src="supabase.js"></script><script src="kern.js?v=6"></script><script src="telefoon.js?v=6"></script></body></html>
+<script src="supabase.js"></script><script src="kern.js?v=7"></script><script src="telefoon.js?v=7"></script></body></html>

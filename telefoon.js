@@ -77,13 +77,16 @@ let zeker; $('opnieuw').onclick = () => { if (zeker) { clearTimeout(zeker); zeke
 
 /* formulier */
 const leeg = () => ({ id: null, groep: 'kind', pakjes: S?.metLijst ? 0 : 1, foto: null }); let F = leeg();
+let extra = false; // formulier voor een nieuwe deelnemer, als er al een lijst is
 function vorm() {
+  const op = !S?.metLijst || !!F.id || extra; toon('vorm', op); toon('hint', !op); toon('nieuw', !op);
   druk('#groep', 'g', F.groep); $('aantal').textContent = F.pakjes; $('aantalT').textContent = S?.metLijst ? 'Extra pakjes, buiten de lijst:' : 'Aantal pakjes:'; $('vormT').textContent = F.id ? 'Deelnemer aanpassen' : 'Deelnemer toevoegen'; $('opslaan').textContent = F.id ? 'Bewaren' : 'Toevoegen';
-  $('kiesFoto').textContent = F.foto || (F.id && S.metFoto.includes(F.id)) ? 'Andere foto kiezen' : 'Foto kiezen'; toon('bewerk', F.id);
+  $('kiesFoto').textContent = F.foto || (F.id && S.metFoto.includes(F.id)) ? 'Andere foto kiezen' : 'Foto kiezen'; toon('bewerk', F.id || extra); toon('wis', F.id);
 }
 $('groep').onclick = e => { if (e.target.dataset.g) { F.groep = e.target.dataset.g; vorm(); } };
 $('min').onclick = () => { F.pakjes = Math.max(0, F.pakjes - 1); vorm(); }; $('plus').onclick = () => { F.pakjes = Math.min(20, F.pakjes + 1); vorm(); };
-$('stop').onclick = () => { F = leeg(); $('naam').value = ''; vorm(); };
+$('nieuw').onclick = () => { extra = true; F = leeg(); vorm(); scrollTo({ top: 0, behavior: 'smooth' }); };
+$('stop').onclick = () => { extra = false; F = leeg(); $('naam').value = ''; vorm(); };
 $('wis').onclick = () => { stuur({ t: 'wis', id: F.id }); $('stop').onclick(); };
 $('lijst').onclick = e => { const b = e.target.closest('.p'); if (!b) return; const p = speler(b.dataset.id); F = { id: p.id, groep: p.groep, pakjes: p.pakjes, foto: null }; $('naam').value = p.naam; vorm(); scrollTo({ top: 0, behavior: 'smooth' }); };
 $('vorm').onsubmit = async e => {
@@ -93,7 +96,7 @@ $('vorm').onsubmit = async e => {
   const ok = await stuur({ t: 'speler', p: { id, naam, groep: f.groep, pakjes: f.pakjes } }) && (!f.foto || await stuur({ t: 'foto', id, data: f.foto }));
   $('opslaan').disabled = false;
   if (!ok) { F.id = id; $('opslaan').textContent = 'Niet verstuurd, probeer opnieuw'; return; }
-  F = { ...leeg(), groep: f.groep, pakjes: f.pakjes }; $('naam').value = ''; vorm();
+  F = { ...leeg(), groep: f.groep, pakjes: f.pakjes }; $('naam').value = ''; extra = false; vorm();
 };
 
 /* foto uitsnijden */
